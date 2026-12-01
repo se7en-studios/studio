@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { panelSession } from "@/lib/admin/auth";
+import type { Carousel } from "@/lib/admin/carousel-shared";
+import { dispatchMissing, getCarousel, signRefs } from "@/lib/admin/carousels";
+import { getProject, PanelNotReady } from "@/lib/admin/panel";
+import { AdminGate, SetupNotice } from "../../ui";
+import { Editor } from "../editor";
+
+export const metadata: Metadata = { title: "Carrusel" };
+
+const ID = /^[a-z0-9-]{1,80}$/;
+
+export default async function CarruselPage({ params }: { params: Promise<{ id: string }> }) {
+  const me = await panelSession();
+  if (!me) return <AdminGate />;
+  const { id } = await params;
+  if (!ID.test(id)) notFound();
+
+  let carousel: Carousel | null = null;
+  try {
+    carousel = await getCarousel(id);
+  } catch (e) {
+    if (!(e instanceof PanelNotReady)) throw e;
+    return <SetupNotice reason={e.message} />;
+  }
+  if (!carousel) notFound();
+
+  const project = await getProject(carousel.project_slug).catch(() => null);
+  // Para mostrar en el editor las fotos subidas al panel.
+  const refs: string[] = [];
+  JSON.stringify(carousel.spec, (_k, v) => (typeof v === "string" && v.startsWith("panel:") ? (refs.push(v), v) : v));
+  const photos = await signRefs(refs).catch(() => ({}));
+
+  return (
+    <Editor
+      // Que el editor arranque de cero si el carrusel cambia por fuera (otra pestaña, la tarea de GitHub).
+      key={`${carousel.id}-${carousel.updated_at}-${carousel.status}`}
+      carousel={carousel}
+      projectName={project?.name ?? carousel.project_slug}
+      photos={photos}
+      canGenerate={!dispatchMissing()}
+    />
+  );
+}

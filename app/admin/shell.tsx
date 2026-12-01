@@ -15,6 +15,7 @@ import {
   CalendarRange,
   CheckSquare,
   FolderKanban,
+  GalleryHorizontal,
   Home,
   Inbox,
   Keyboard,
@@ -90,6 +91,7 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
     title: "Estudio",
     items: [
       { href: "/admin/contenido", label: "Contenido", icon: <Clapperboard size={16} />, badge: "content", tone: "accent" },
+      { href: "/admin/carruseles", label: "Carruseles", icon: <GalleryHorizontal size={16} /> },
       { href: "/admin/marca", label: "Marca", icon: <Palette size={16} /> },
       { href: "/admin/cuentas", label: "Cuentas", icon: <KeyRound size={16} /> },
     ],

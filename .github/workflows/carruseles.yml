@@ -1,0 +1,70 @@
+# Carruseles de Instagram de los casos (/admin/carruseles): cuando en el panel
+# se aprieta «Generar», el panel dispara esta tarea con el id del carrusel. Abre
+# el sitio del proyecto con Chrome, dibuja cada slide (PNG las fijas, MP4 las que
+# muestran el sitio haciendo scroll) con scripts/carrusel.mjs y las sube al panel.
+#
+# Igual que capturas.yml, no necesita secretos: se identifica ante el panel con
+# el token OIDC que le firma GitHub, y el panel sólo acepta el de este workflow
+# en master. Para dispararla, el panel usa GITHUB_DISPATCH_TOKEN (sólo en Vercel).
+# Se puede correr a mano desde la pestaña Actions con el id de un carrusel.
+#
+# Un PR que toca este workflow, el script o la plantilla lo prueba en el runner
+# con un carrusel de ejemplo, sin subir nada, y deja los archivos como artifact.
+name: Carruseles de Instagram
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "Id del carrusel (el que muestra /admin/carruseles)"
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/carruseles.yml
+      - scripts/carrusel.mjs
+      - scripts/carrusel/**
+      - package-lock.json
+
+concurrency:
+  group: carrusel-${{ github.event.inputs.id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  generar:
+    # Fijo como capturas.yml, para que un cambio de imagen no nos agarre en el medio.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # El runner trae Google Chrome; ffmpeg (con libx264) se instala.
+      - name: Instalar ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Generar y subir
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/carrusel.mjs --id "$CARRUSEL_ID"
+        env:
+          CARRUSEL_ID: ${{ github.event.inputs.id }}
+          PANEL_URL: https://se7enstudio.vercel.app
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Probar con el ejemplo (sin subir)
+        if: github.event_name == 'pull_request'
+        run: node scripts/carrusel.mjs --spec scripts/carrusel/ejemplo.json --out .carrusel
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: carrusel
+          path: .carrusel/
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 7

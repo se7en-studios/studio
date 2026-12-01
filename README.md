@@ -93,6 +93,29 @@ Las tablas se crean pegando en el SQL editor de Supabase, en este orden:
 (estado de proyectos, mensajes y detalle del registro). Todos se pueden correr
 más de una vez. Lo que falte, el panel lo avisa en vez de romperse.
 
+#### Carruseles de Instagram (`/admin/carruseles`)
+
+El caso de cada proyecto, listo para subir: la IA (Claude) lee el sitio del
+proyecto y propone las slides y el caption; en el panel se corrigen los textos y
+las fotos; «Generar» dispara `.github/workflows/carruseles.yml`, que abre el sitio
+con Chrome y dibuja con `scripts/carrusel.mjs` (plantilla en
+`scripts/carrusel/plantilla.html`) una PNG de 2160×2700 por slide fija y un MP4
+con el sitio real haciendo scroll por cada slide de función. Tarda 3 a 5
+minutos; el panel muestra la vista previa como en Instagram y lo agenda en
+Contenido con un click.
+
+- Correr `supabase/carousel.sql` (después de `content.sql`).
+- En Vercel:
+
+```bash
+ANTHROPIC_API_KEY=       # console.anthropic.com → API keys (sin ella, se arranca en blanco)
+GITHUB_DISPATCH_TOKEN=   # token fine-grained sólo de se7en-studios/studio, permiso «Actions: read and write»
+```
+
+Para probar la plantilla sin el panel:
+`node scripts/carrusel.mjs --spec scripts/carrusel/ejemplo.json` (deja los archivos en `.carrusel/`;
+necesita Chrome y ffmpeg).
+
 ## Project structure
 
 ```
