@@ -13,7 +13,7 @@ assert.equal(clean.slides.length, example.slides.length);
 assert.deepEqual(clean.slides.map((s) => s.kind), example.slides.map((s) => s.kind));
 assert.deepEqual(
   clean.slides.map(slideFileName),
-  ["01.mp4", "02.png", "03.mp4", "04.png", "05.mp4", "06.mp4", "07.png", "08.png", "09.png", "10.png", "11.png"],
+  ["01.mp4", "02.jpg", "03.mp4", "04.jpg", "05.mp4", "06.mp4", "07.jpg", "08.jpg", "09.jpg", "10.jpg", "11.jpg"],
 );
 
 // Un carrusel en blanco valida.
@@ -113,7 +113,7 @@ assert.deepEqual(cmp.left.items, ["a", "b", "c", "d", "e"]);
 assert.equal(cmp.right.label, "A medida");
 assert.throws(() => cleanSlide({ kind: "comparacion", ...base, title: "x", left: { label: "a", items: ["1"] }, right: { label: "b", items: ["1", "2"] } }, 4), /slide 4 \(comparación\).*izquierda/);
 assert.equal(isVideo(cmp), false);
-assert.equal(slideFileName(cleanSlide({ kind: "frase", ...base, title: "Tu web no es un folleto." }, 1), 0), "01.png");
+assert.equal(slideFileName(cleanSlide({ kind: "frase", ...base, title: "Tu web no es un folleto." }, 1), 0), "01.jpg");
 
 // Control de calidad: el ejemplo de Altum está limpio salvo el caption corto, que no es un aviso.
 assert.deepEqual(lintSpec(clean).filter((a) => a.slide !== null), []);
@@ -152,5 +152,36 @@ assert.equal(soloTemas.length, 2);
 assert.ok(soloTemas.every((j) => "format" in j));
 assert.notEqual(soloTemas[0].topic, soloTemas[1].topic);
 assert.deepEqual(pilotPlan([], todos.map((t) => ({ project_slug: "se7en", spec: t })), 2), []);
+
+// Sin IA, con la ficha del portfolio: los 8 casos en las 6 perspectivas salen
+// válidos, sin avisos de calidad y sin slides vacías (lo que se veía en blanco).
+const { autoSpec, clip } = await import("../lib/admin/carousel-auto.ts");
+const { projects: casos } = await import("../data/projects.ts");
+const materialDe = (c) => {
+  const out = [];
+  const add = (ref, label) => ref && !out.some((m) => m.ref === ref) && out.push({ ref, type: isVideoRef(ref) ? "video" : "image", label, url: ref });
+  add(c.image, "Portada del caso (captura del sitio en escritorio)");
+  add(c.screenVideos?.mobile?.mp4, "Video: recorrido del sitio en celular");
+  add(c.screens?.mobile, "Captura del sitio en celular");
+  for (const g of c.gallery?.shots ?? []) add(g.src, `Galería: ${g.alt}`);
+  return out;
+};
+for (const c of casos)
+  for (const pe of PERSPECTIVES) {
+    const auto = cleanSpec(autoSpec({ name: c.name, url: c.url, accent: c.brand?.accent ?? "#c9a36a", category: c.category, project: c, media: materialDe(c) }, pe.id));
+    const where = `${c.slug}/${pe.id}`;
+    assert.deepEqual(lintSpec(auto), [], where);
+    assert.ok(auto.slides.length >= 5, where);
+    assert.equal(auto.slides.at(-1).kind, "cta", where);
+    assert.equal(auto.perspective, pe.id, where);
+    assert.ok(auto.caption.includes("se7en.com.ar") && captionStats(auto.caption).hashtags >= 5, where);
+  }
+// Sin ficha (un proyecto sólo del panel): igual sale válido, con su frase.
+const suelto = cleanSpec(autoSpec({ name: "Kiosco", url: "https://kiosco.com", accent: "#123456", category: "Comercio", tagline: "El kiosco de siempre, ahora online.", media: [] }, "caso"));
+assert.equal(suelto.slides[0].lead, "El kiosco de siempre, ahora online.");
+// clip: la primera oración si entra; si no, corta en una palabra con «…».
+assert.equal(clip("Una idea. Otra más larga.", 12), "Una idea.");
+assert.equal(clip("palabras muy largas para entrar", 16), "palabras muy…");
+assert.equal(clip(undefined, 10), "");
 
 console.log("check-carousel: ok");

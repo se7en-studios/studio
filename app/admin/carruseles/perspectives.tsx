@@ -112,9 +112,11 @@ export function Perspectives({
     const data = (await res.json().catch(() => ({}))) as {
       id?: string;
       error?: string;
+      notice?: string | null;
     };
     if (!res.ok || !data.id)
       throw new Error(data.error ?? `Algo falló (${res.status}).`);
+    return data.notice ?? null;
   }
 
   /** Arma la lista de a CONCURRENCY. Si ya hay una tanda corriendo, se suma a la cola. */
@@ -134,11 +136,13 @@ export function Perspectives({
     if (!startWorkers) return;
 
     let ok = 0;
+    let offline = 0;
     const errors: string[] = [];
     const worker = async () => {
       for (let j = queue.current.shift(); j; j = queue.current.shift()) {
         try {
-          await draftOne(j);
+          // Sin IA (o si falló) se arma con los datos del proyecto: se cuenta para avisar.
+          if (await draftOne(j)) offline++;
           ok++;
         } catch (e) {
           errors.push(
@@ -161,6 +165,11 @@ export function Perspectives({
       flash(
         `${ok} carrusel${ok > 1 ? "es" : ""} armado${ok > 1 ? "s" : ""}${generate ? " y en cola para generar" : ""}`,
         "ok",
+      );
+    if (offline)
+      flash(
+        `${offline} se armaron con los datos de cada proyecto, sin IA (falta ANTHROPIC_API_KEY o la IA falló). Revisalos antes de publicar.`,
+        "error",
       );
     if (errors.length)
       flash(
@@ -237,8 +246,8 @@ export function Perspectives({
             <button
               className={btnPrimary}
               onClick={() => draft(missing)}
-              disabled={!ai || !missing.length}
-              title={ai ? undefined : "Falta ANTHROPIC_API_KEY"}
+              disabled={!missing.length}
+              title={ai ? undefined : "Sin ANTHROPIC_API_KEY se arman con los datos de cada proyecto"}
             >
               <Wand2 size={14} /> Armar todo lo que falta
             </button>
@@ -246,7 +255,6 @@ export function Perspectives({
               <button
                 className={btnSecondary}
                 onClick={() => draft(pickedJobs())}
-                disabled={!ai}
               >
                 <Sparkles size={14} /> Armar {picked.size} marcadas
               </button>
@@ -414,8 +422,7 @@ export function Perspectives({
                 <button
                   className={btnPrimary}
                   onClick={() => draft(sel)}
-                  disabled={!ai}
-                  title={ai ? undefined : "Falta ANTHROPIC_API_KEY"}
+                    title={ai ? undefined : "Sin ANTHROPIC_API_KEY se arman con los datos de cada proyecto"}
                 >
                   <Sparkles size={14} /> Armar {sel.length}
                 </button>

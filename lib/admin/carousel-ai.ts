@@ -274,6 +274,8 @@ export type DraftInput = {
   topic?: string;
   /** Tema libre sin proyecto: contenido general del estudio (p.url es el sitio de Se7en). */
   studio?: boolean;
+  /** Los posts que mejor funcionaron en la cuenta (instagram.ts → performersBrief), una línea cada uno. */
+  learnings?: string;
 };
 
 function caseFacts(slug: string): string {
@@ -328,7 +330,11 @@ ${caseFacts(p.slug)}`
 }
 
 Material para las slides:
-${catalog}`
+${catalog}${
+          p.learnings
+            ? `\n\nLo que mejor funcionó en la cuenta de Se7en (por guardados y compartidos sobre alcance): usalo como referencia de ganchos, estructura y tono, sin copiar temas:\n${p.learnings}`
+            : ""
+        }`
         : `Armá el carrusel de «${p.name}» (${p.category}).
 Perspectiva: ${perspectiveLabel(p.perspective)}. ${BRIEF[p.perspective]}
 Sitio: ${p.url}
@@ -337,7 +343,11 @@ Lo que ya sabemos del caso:
 ${caseFacts(p.slug)}
 
 Material para las slides:
-${catalog}`,
+${catalog}${
+          p.learnings
+            ? `\n\nLo que mejor funcionó en la cuenta de Se7en (por guardados y compartidos sobre alcance): usalo como referencia de ganchos, estructura y tono, sin copiar temas:\n${p.learnings}`
+            : ""
+        }`,
     },
   ];
 

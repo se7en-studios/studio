@@ -59,6 +59,9 @@ import {
   sendToContent,
 } from "./actions";
 import { IgPreview } from "./ig-preview";
+import { InstagramCard } from "./instagram-card";
+import { RefillCard } from "./refill-card";
+import type { IgPublication } from "@/lib/admin/instagram-shared";
 import { PreviewLarge, PreviewStrip, usePreviewAvisos, useSlideDocs } from "./live-preview";
 import { StatusDot } from "./status";
 
@@ -69,6 +72,10 @@ type Props = {
   library: MediaOption[];
   template: string | null;
   canGenerate: boolean;
+  /** Instagram: la cuenta conectada y lo aprobado de este carrusel. null si falta supabase/instagram.sql. */
+  ig: { account: string | null; pubs: IgPublication[] } | null;
+  /** Si está la IA (ANTHROPIC_API_KEY) para rehacer el contenido. */
+  ai: boolean;
 };
 /** Lo que necesitan los campos de foto/video: vistas previas, subir y el material del proyecto. */
 type Media = {
@@ -161,6 +168,8 @@ export function Editor({
   library,
   template,
   canGenerate,
+  ig,
+  ai,
 }: Props) {
   const [title, setTitle] = useState(carousel.title);
   const [spec, setSpec] = useState<CarouselSpec>(carousel.spec);
@@ -233,6 +242,15 @@ export function Editor({
     carousel.status === "listo" &&
     carousel.generated_at &&
     (dirty || carousel.updated_at > carousel.generated_at);
+  // Por qué todavía no se puede publicar en Instagram (o null si se puede).
+  const igBlocked =
+    carousel.status !== "listo" || !slideFiles.length
+      ? "Generalo primero: se publica lo generado."
+      : outdated
+        ? "Cambiaste textos después de generar: volvé a generar antes de publicar."
+        : slideFiles.some((f) => f.name.endsWith(".png"))
+          ? "Volvé a generar: Instagram sólo acepta JPEG y estos archivos son de antes."
+          : null;
 
   const edit = (fn: (s: CarouselSpec) => CarouselSpec) => {
     setSpec((s) => fn(structuredClone(s)));
@@ -427,6 +445,14 @@ export function Editor({
             </div>
           </Card>
 
+          <RefillCard
+            id={carousel.id}
+            ai={ai}
+            freeTopic={Boolean(spec.format)}
+            empty={new Set(review.filter((a) => a.slide !== null && /bajada|sin detalle/.test(a.text)).map((a) => a.slide)).size}
+            dirty={dirty}
+          />
+
           <Card title="Para revisar" count={review.length}>
             {review.length === 0 ? (
               <p className="px-4 py-3 text-[13px] text-emerald-300">Todo en orden: textos de buen largo, fotos completas y el cierre al final.</p>
@@ -585,6 +611,7 @@ export function Editor({
                   ))}
                 </ul>
               </Card>
+              {ig && <InstagramCard carouselId={carousel.id} account={ig.account} blocked={igBlocked} hasReel={Boolean(reel)} pubs={ig.pubs} />}
               <Card title="Calendario de Contenido">
                 <div className="space-y-3 p-4">
                   {carousel.content_post_id ? (

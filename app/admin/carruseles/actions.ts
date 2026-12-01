@@ -16,6 +16,8 @@ import {
   updateSpec,
 } from "@/lib/admin/carousels";
 import { logEvent } from "@/lib/admin/panel";
+import { approve, cancel, disconnect } from "@/lib/admin/instagram";
+import { todayAR, validScheduleDate, type IgPublication, type PubKind } from "@/lib/admin/instagram-shared";
 
 const ID = /^[a-z0-9-]{1,80}$/;
 const message = (e: unknown) =>
@@ -187,6 +189,53 @@ export async function retryFailed(): Promise<{
       }
     }
     return { count: ids.length };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+// --- Instagram -----------------------------------------------------------------------
+
+/**
+ * Aprobar para Instagram: con fecha, sale ese día a las 18 h (la tarea diaria);
+ * sin fecha, queda listo y el editor lo publica enseguida (/admin/api/instagram/publicar).
+ */
+export async function approveForInstagram(id: string, kind: PubKind, date: string | null): Promise<{ pub?: IgPublication; error?: string }> {
+  const g = await guard(id);
+  if ("error" in g) return g;
+  if (kind !== "carrusel" && kind !== "reel") return { error: "Tipo inválido." };
+  if (date !== null && !validScheduleDate(date, todayAR())) return { error: "Elegí una fecha de hoy en adelante." };
+  try {
+    const pub = await approve(id, kind, date, g.me.who);
+    const what = kind === "reel" ? "el reel" : "el carrusel";
+    after(() => logEvent({ actor: g.me.who, kind: "contenido", text: date ? `aprobó ${what} para Instagram: sale el ${dateLabel(date)}` : `aprobó ${what} para publicar ya en Instagram` }));
+    return { pub };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/** Saca de la cola de Instagram algo que todavía no salió. */
+export async function cancelInstagram(pubId: string): Promise<{ error?: string }> {
+  const me = await getSession();
+  if (!me) return { error: "Sesión vencida: volvé a entrar." };
+  if (!/^[a-z0-9-]{1,100}$/.test(pubId)) return { error: "Publicación inválida." };
+  try {
+    await cancel(pubId);
+    return {};
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/** Desconecta la cuenta de Instagram (borra el token del panel). */
+export async function disconnectInstagram(): Promise<{ error?: string }> {
+  const me = await getSession();
+  if (!me) return { error: "Sesión vencida: volvé a entrar." };
+  try {
+    await disconnect();
+    after(() => logEvent({ actor: me.who, kind: "contenido", text: "desconectó la cuenta de Instagram del panel" }));
+    return {};
   } catch (e) {
     return { error: message(e) };
   }

@@ -7,6 +7,8 @@ import type { Carousel } from "@/lib/admin/carousel-shared";
 import { dispatchMissing, getCarousel, projectMedia, signRefs, studioMedia } from "@/lib/admin/carousels";
 import { STUDIO_SLUG } from "@/lib/admin/carousel-shared";
 import { getProject, PanelNotReady } from "@/lib/admin/panel";
+import { aiMissing } from "@/lib/admin/carousel-ai";
+import { accountInfo, listPublications } from "@/lib/admin/instagram";
 import { AdminGate, SetupNotice } from "../../ui";
 import { Editor } from "../editor";
 
@@ -33,6 +35,10 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
   // Para mostrar en el editor las fotos subidas al panel.
   const refs: string[] = [];
   JSON.stringify(carousel.spec, (_k, v) => (typeof v === "string" && v.startsWith("panel:") ? (refs.push(v), v) : v));
+  // Instagram: si falta supabase/instagram.sql (o la base falla), el editor no muestra la parte de publicar.
+  const ig = await Promise.all([accountInfo(), listPublications(carousel.id)])
+    .then(([account, pubs]) => ({ account: account?.username ?? null, pubs }))
+    .catch(() => null);
   const [photos, library, template] = await Promise.all([
     signRefs(refs).catch(() => ({})),
     carousel.project_slug === STUDIO_SLUG ? studioMedia() : projectMedia(carousel.project_slug).catch(() => []),
@@ -50,6 +56,8 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
       library={library}
       template={template}
       canGenerate={!dispatchMissing()}
+      ig={ig}
+      ai={!aiMissing()}
     />
   );
 }

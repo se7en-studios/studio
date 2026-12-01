@@ -19,7 +19,7 @@
  * Instagram no salte.
  */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -57,6 +57,8 @@ const MOBILE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Instagram no acepta videos de menos de 3 s: los más cortos se estiran con su último cuadro. */
+const MIN_VIDEO_SECONDS = 3;
 /** Cuánto dura como mucho una slide con un video subido (si el video es más corto, lo que dure). */
 const MEDIA_SECONDS = 12;
 
@@ -196,7 +198,8 @@ async function openSlide(browser, spec, index, mode, scale) {
 async function renderStatic(browser, spec, index, file) {
   const page = await openSlide(browser, spec, index, "full", 2);
   try {
-    writeFileSync(file, await page.screenshot({ type: "png" }));
+    // JPEG de alta calidad: lo único que acepta Instagram por API (2160×2700, la app lo baja a su tamaño).
+    writeFileSync(file, await page.screenshot({ type: "jpeg", quality: 92 }));
   } finally {
     await page.close();
   }
@@ -252,6 +255,32 @@ async function renderVideo(browser, spec, index, strip, file, tmp) {
   ], { maxBuffer: 16 * 1024 * 1024 });
 }
 
+/** Cuántos segundos dura un video (archivo o URL), leyendo lo que imprime ffmpeg. 0 si no se sabe. */
+async function probeSeconds(src) {
+  try {
+    await run(FFMPEG, ["-hide_banner", "-i", src], { maxBuffer: 4 * 1024 * 1024 });
+  } catch (e) {
+    // ffmpeg sin salida termina con error, pero imprime la duración igual.
+    const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(String(e?.stderr ?? ""));
+    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  }
+  return 0;
+}
+
+/**
+ * Le pone una pista de audio en silencio al video: Instagram pide audio AAC y
+ * algunos videos sin pista los rechaza. El video no se vuelve a codificar.
+ */
+async function withSilentAudio(file) {
+  const tmp = file.replace(/\.mp4$/, ".a.mp4");
+  await run(FFMPEG, [
+    "-hide_banner", "-loglevel", "error", "-y", "-i", file,
+    "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "64k", "-shortest", "-movflags", "+faststart", tmp,
+  ]);
+  renameSync(tmp, file);
+}
+
 /** Las dos capas de la plantilla (fondo y lo de arriba) y dónde va el video ([data-screen]). */
 async function layers(browser, spec, index, tmp) {
   const bgFile = join(tmp, `${index}-bg.png`), topFile = join(tmp, `${index}-top.png`);
@@ -287,7 +316,9 @@ async function renderMediaVideo(browser, spec, index, file, tmp) {
   const even = (n) => n - (n % 2);
   const w = even(rect.w), h = even(Math.min(rect.h, H - rect.y));
   const t = String(MEDIA_SECONDS);
-  const fc = `[1:v]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,fps=${FPS}[c];[0:v][c]overlay=x=${rect.x}:y=${rect.y}:shortest=1[a];[a][2:v]overlay=0:0:shortest=1[v]`;
+  const short = Math.max(0, MIN_VIDEO_SECONDS - (await probeSeconds(src)));
+  const pad = short > 0 ? `,tpad=stop_mode=clone:stop_duration=${(short + 0.1).toFixed(2)}` : "";
+  const fc = `[1:v]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,fps=${FPS}${pad}[c];[0:v][c]overlay=x=${rect.x}:y=${rect.y}:shortest=1[a];[a][2:v]overlay=0:0:shortest=1[v]`;
   const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "18"] : ["-preset", "p7", "-rc", "vbr", "-cq", "18", "-b:v", "10M"];
   await run(FFMPEG, [
     "-hide_banner", "-loglevel", "error", "-y",
@@ -382,12 +413,14 @@ async function main() {
         const strip = strips.get(`${s.page.device} ${s.page.path}`);
         await renderVideo(browser, spec, i, strip, file, tmp);
       } else await renderStatic(browser, spec, i, file);
+      if (name.endsWith(".mp4")) await withSilentAudio(file);
       names.push(name);
       console.log(`✓ ${name}  ${Math.round(statSync(file).size / 1024)} KB`);
     }
     // El reel es un extra: si falla, el carrusel sale igual.
     try {
       await renderReel(dir, names, join(dir, "reel.mp4"));
+      await withSilentAudio(join(dir, "reel.mp4"));
       names.push("reel.mp4");
       console.log(`✓ reel.mp4  ${Math.round(statSync(join(dir, "reel.mp4")).size / 1024)} KB`);
     } catch (e) {

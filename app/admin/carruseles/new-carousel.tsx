@@ -66,7 +66,7 @@ export function NewCarousel({
     try {
       const body =
         mode === "proyecto"
-          ? { slug, perspective, blank, generate: generate && !blank }
+          ? { slug, perspective, blank, generate }
           : {
               slug: illustrate || undefined,
               format,
@@ -82,9 +82,12 @@ export function NewCarousel({
       const data = (await res.json().catch(() => ({}))) as {
         id?: string;
         error?: string;
+        notice?: string | null;
       };
       if (!res.ok || !data.id)
         throw new Error(data.error ?? `Algo falló (${res.status}).`);
+      // Por ejemplo: la IA falló y se armó con los datos del proyecto.
+      if (data.notice) flash(data.notice, "error");
       router.push(`/admin/carruseles/${data.id}`);
     } catch (e) {
       flash(e instanceof Error ? e.message : "Algo falló.", "error");
@@ -278,13 +281,21 @@ export function NewCarousel({
                 onClick={() => create(true)}
                 disabled={Boolean(busy) || !ready}
               >
-                {busy === "blank" ? "Creando…" : "En blanco"}
+                {busy === "blank"
+                  ? "Creando…"
+                  : mode === "proyecto"
+                    ? "Sin IA, con los datos"
+                    : "En blanco"}
               </button>
               <button
                 className={btnPrimary}
                 onClick={() => create(false)}
                 disabled={Boolean(busy) || !ready || !ai}
-                title={ai ? undefined : "Falta ANTHROPIC_API_KEY"}
+                title={
+                  ai
+                    ? undefined
+                    : "Falta ANTHROPIC_API_KEY: usá «Sin IA, con los datos»"
+                }
               >
                 <Sparkles size={14} />{" "}
                 {busy === "ia" ? "Armando…" : "Armar con IA"}
