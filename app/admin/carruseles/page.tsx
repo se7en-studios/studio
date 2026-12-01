@@ -11,6 +11,7 @@ import { AdminGate, PageHeader, SetupNotice, dayLabel } from "../ui";
 import { Card, Empty } from "../kit";
 import { NewCarousel } from "./new-carousel";
 import { Perspectives, type Done } from "./perspectives";
+import { pilotOn } from "@/lib/admin/carousel-draft";
 import { StatusDot } from "./status";
 
 export const metadata: Metadata = { title: "Carruseles" };
@@ -79,7 +80,7 @@ export default async function CarruselesPage() {
 
           {withSite.length > 0 && (
             <Card title="Por proyecto" icon={<Layers size={15} />}>
-              <Perspectives projects={withSite.map((p) => ({ slug: p.slug, name: p.name }))} done={done} ai={!aiMissing()} canGenerate={!dispatchMissing()} counts={counts} />
+              <Perspectives projects={withSite.map((p) => ({ slug: p.slug, name: p.name }))} done={done} ai={!aiMissing()} canGenerate={!dispatchMissing()} counts={counts} pilot={pilotOn()} />
             </Card>
           )}
 

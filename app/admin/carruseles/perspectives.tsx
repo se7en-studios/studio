@@ -42,6 +42,8 @@ type Props = {
   canGenerate: boolean;
   /** Listos y sin agendar / con error / en cola o generando. */
   counts: { ready: number; failed: number; working: number };
+  /** Si el piloto automático (cron diario) está prendido. */
+  pilot: boolean;
 };
 
 const CONCURRENCY = 3;
@@ -55,6 +57,7 @@ export function Perspectives({
   ai,
   canGenerate,
   counts,
+  pilot,
 }: Props) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState<Set<string>>(new Set());
@@ -220,6 +223,16 @@ export function Perspectives({
             />
             Generar apenas estén
           </label>
+          <p className="mt-2 text-[12px] text-muted">
+            Piloto automático:{" "}
+            {pilot ? (
+              <span className="text-emerald-300">prendido · todos los días arma 2 de las que faltan, las genera y agenda las listas</span>
+            ) : (
+              <>
+                apagado · con <code className="rounded bg-white/[0.06] px-1">CARRUSELES_PILOTO=1</code> en Vercel se arma y agenda todo solo, 2 por día
+              </>
+            )}
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               className={btnPrimary}

@@ -201,7 +201,7 @@ Tipos de slide que podés usar:
 
 Reglas:
 - Entre 8 y 11 slides. La primera es "portada" y la última "cta".
-- Fotos y videos: elegí sólo del material listado (el valor exacto de "ref"); nunca la misma dos veces. Preferí videos para "foto" cuando haya. Si no hay material, no uses "foto".
+- Fotos y videos: elegí sólo del material listado (el valor exacto de "ref"); nunca la misma dos veces. Preferí videos para "foto" cuando haya. Las slides son verticales (4:5): los videos y capturas de escritorio quedan recortados al centro, así que para "foto" preferí fotos reales, videos de celular y capturas de celular; lo de escritorio, sólo si no hay otra cosa. Si no hay material, no uses "foto".
 - Leé el sitio con web_fetch antes de escribir: la home y las páginas que vayas a mostrar. Sólo rutas que existan.
 - No inventes datos: nada de métricas, resultados, ventas, testimonios, plazos ni anécdotas que no estén en el sitio o en los datos del caso.
 - Títulos: cortos (idealmente menos de 30 caracteres), terminan en punto o signo de pregunta. highlight: un tramo literal del final del título.

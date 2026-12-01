@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { panelSession } from "@/lib/admin/auth";
@@ -30,7 +32,12 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
   // Para mostrar en el editor las fotos subidas al panel.
   const refs: string[] = [];
   JSON.stringify(carousel.spec, (_k, v) => (typeof v === "string" && v.startsWith("panel:") ? (refs.push(v), v) : v));
-  const [photos, library] = await Promise.all([signRefs(refs).catch(() => ({})), projectMedia(carousel.project_slug).catch(() => [])]);
+  const [photos, library, template] = await Promise.all([
+    signRefs(refs).catch(() => ({})),
+    projectMedia(carousel.project_slug).catch(() => []),
+    // La misma plantilla que dibuja los archivos, para la vista previa en vivo (next.config la incluye en el bundle).
+    readFile(join(process.cwd(), "scripts", "carrusel", "plantilla.html"), "utf8").catch(() => null),
+  ]);
 
   return (
     <Editor
@@ -40,6 +47,7 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
       projectName={project?.name ?? carousel.project_slug}
       photos={photos}
       library={library}
+      template={template}
       canGenerate={!dispatchMissing()}
     />
   );

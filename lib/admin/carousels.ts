@@ -80,7 +80,8 @@ export async function insertCarousel(
   slug: string,
   title: string,
   spec: CarouselSpec,
-  by: LeadOwner,
+  /** null: lo armó el piloto automático, no una persona. */
+  by: LeadOwner | null,
 ): Promise<Carousel> {
   const id = `${slug}-${Date.now().toString(36)}`.slice(0, 80);
   const { data, error } = await client()
@@ -420,7 +421,10 @@ export async function toContentPost(
  * agendados: uno cada `every` días desde `start`, alternando proyectos y
  * salteando los días que ya tienen un carrusel.
  */
-export async function scheduleAllReady(start: string, every: number): Promise<{ id: string; title: string; date: string }[]> {
+export async function scheduleAllReady(
+  start: string,
+  every: number,
+): Promise<{ id: string; title: string; date: string }[]> {
   const { data, error } = await client()
     .from("carousels")
     .select("id, project_slug, title, created_at")
@@ -428,11 +432,22 @@ export async function scheduleAllReady(start: string, every: number): Promise<{ 
     .is("content_post_id", null)
     .order("created_at");
   if (error) fail(error);
-  const ready = (data ?? []) as { id: string; project_slug: string; title: string }[];
+  const ready = (data ?? []) as {
+    id: string;
+    project_slug: string;
+    title: string;
+  }[];
   if (!ready.length) return [];
-  const posts = await client().from("content_posts").select("post_date").eq("kind", "carrusel").gte("post_date", start);
-  if (posts.error) failMissing("Falta correr supabase/content.sql en Supabase.")(posts.error);
-  const busy = new Set(((posts.data ?? []) as { post_date: string }[]).map((p) => p.post_date));
+  const posts = await client()
+    .from("content_posts")
+    .select("post_date")
+    .eq("kind", "carrusel")
+    .gte("post_date", start);
+  if (posts.error)
+    failMissing("Falta correr supabase/content.sql en Supabase.")(posts.error);
+  const busy = new Set(
+    ((posts.data ?? []) as { post_date: string }[]).map((p) => p.post_date),
+  );
   const done: { id: string; title: string; date: string }[] = [];
   // De a uno: si uno falla, los anteriores quedan agendados y se avisa cuál.
   for (const { item, date } of planSchedule(ready, start, every, busy)) {
@@ -444,7 +459,10 @@ export async function scheduleAllReady(start: string, every: number): Promise<{ 
 
 /** Los ids de los carruseles cuya última generación falló. */
 export async function failedIds(): Promise<string[]> {
-  const { data, error } = await client().from("carousels").select("id").eq("status", "error");
+  const { data, error } = await client()
+    .from("carousels")
+    .select("id")
+    .eq("status", "error");
   if (error) fail(error);
   return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }

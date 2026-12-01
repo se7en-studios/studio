@@ -441,6 +441,29 @@ export function cleanSpec(input: unknown): CarouselSpec {
 }
 
 /**
+ * Las perspectivas que le faltan a cada proyecto, en orden: proyecto por
+ * proyecto (en el orden dado) y dentro de cada uno, el de PERSPECTIVES.
+ * `have` son los pares que ya existen.
+ */
+export function missingPerspectives(
+  slugs: string[],
+  have: { project_slug: string; perspective: unknown }[],
+) {
+  const done = new Set(
+    have.map(
+      (h) =>
+        `${h.project_slug}:${isPerspective(h.perspective) ? h.perspective : "caso"}`,
+    ),
+  );
+  return slugs.flatMap((slug) =>
+    PERSPECTIVES.filter((p) => !done.has(`${slug}:${p.id}`)).map((p) => ({
+      slug,
+      perspective: p.id,
+    })),
+  );
+}
+
+/**
  * El orden y las fechas para agendar varios carruseles de una: alterna los
  * proyectos (no dos del mismo seguidos si se puede), uno cada `every` días desde
  * `start`, salteando los días que ya tienen un carrusel (`busy`).
@@ -468,6 +491,14 @@ export function planSchedule<T extends { project_slug: string }>(
     cur.setUTCDate(cur.getUTCDate() + step);
     return { item, date };
   });
+}
+
+/** Lo que mira Instagram del caption: caracteres (corta en 2.200) y hashtags (corta en 30). */
+export function captionStats(caption: string) {
+  return {
+    chars: [...caption].length,
+    hashtags: (caption.match(/(^|\s)#[\p{L}\p{N}_]+/gu) ?? []).length,
+  };
 }
 
 /** Nombre de archivo de cada slide: 01.mp4, 02.png… (en el orden del carrusel). */

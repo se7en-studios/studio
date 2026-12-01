@@ -3,7 +3,7 @@
 // El editor de un carrusel: los textos de cada slide, el caption, generar
 // (la tarea de GitHub dibuja las imágenes y los videos), la vista previa como
 // en Instagram y el pase al calendario de Contenido.
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarPlus, Download, ImagePlus, Loader2, Play, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarPlus, Copy, Download, ImagePlus, Loader2, Play, Plus, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -12,6 +12,7 @@ import {
   STATUS_LABEL,
   isVideo,
   isVideoRef,
+  captionStats,
   perspectiveLabel,
   type Carousel,
   type MediaOption,
@@ -27,9 +28,10 @@ import { Dialog, useToast } from "../overlay";
 import { put } from "../proyectos/[slug]/uploader";
 import { deleteCarousel, generateCarousel, photoTarget, saveCarousel, sendToContent } from "./actions";
 import { IgPreview } from "./ig-preview";
+import { PreviewLarge, PreviewStrip, useSlideDocs } from "./live-preview";
 import { StatusDot } from "./status";
 
-type Props = { carousel: Carousel; projectName: string; photos: Record<string, string>; library: MediaOption[]; canGenerate: boolean };
+type Props = { carousel: Carousel; projectName: string; photos: Record<string, string>; library: MediaOption[]; template: string | null; canGenerate: boolean };
 /** Lo que necesitan los campos de foto/video: vistas previas, subir y el material del proyecto. */
 type Media = { photos: Record<string, string>; upload: (f: File) => Promise<string | null>; library: MediaOption[] };
 
@@ -54,7 +56,7 @@ function newSlide(kind: SlideKind): Slide {
   }
 }
 
-export function Editor({ carousel, projectName, photos: initialPhotos, library, canGenerate }: Props) {
+export function Editor({ carousel, projectName, photos: initialPhotos, library, template, canGenerate }: Props) {
   const [title, setTitle] = useState(carousel.title);
   const [spec, setSpec] = useState<CarouselSpec>(carousel.spec);
   const [dirty, setDirty] = useState(false);
@@ -66,6 +68,23 @@ export function Editor({ carousel, projectName, photos: initialPhotos, library, 
   const flash = useToast();
   const router = useRouter();
   const working = carousel.status === "en_cola" || carousel.status === "generando";
+  // Vista previa en vivo: cada foto/video como URL que el navegador pueda cargar.
+  const resolve = (ref: string) =>
+    ref.startsWith("panel:") ? (photos[ref] ?? library.find((m) => m.ref === ref)?.url ?? null) : ref.startsWith("/") ? `${window.location.origin}${ref}` : ref;
+  const docs = useSlideDocs(template, spec, resolve);
+  const stats = captionStats(spec.caption);
+  const pick = (i: number) => {
+    setOpen(i);
+    window.setTimeout(() => document.getElementById(`slide-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(spec.caption);
+      flash("Caption copiado", "ok");
+    } catch {
+      flash("No se pudo copiar: seleccionalo a mano.", "error");
+    }
+  }
 
   // Mientras la tarea de GitHub trabaja, la página se refresca sola para ver cuándo termina.
   useEffect(() => {
@@ -191,12 +210,28 @@ export function Editor({ carousel, projectName, photos: initialPhotos, library, 
               </div>
               <div className="sm:col-span-3">
                 <Area label="Caption de Instagram" rows={8} value={spec.caption} onChange={(v) => edit((s) => ({ ...s, caption: v }))} />
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-muted">
+                  <span className={stats.chars > 2200 ? "text-red-300" : ""}>{stats.chars.toLocaleString("es-AR")} / 2.200 caracteres</span>
+                  <span className={stats.hashtags > 30 ? "text-red-300" : stats.hashtags > 8 || (stats.hashtags > 0 && stats.hashtags < 5) ? "text-amber-300" : ""}>
+                    {stats.hashtags} hashtags{stats.hashtags > 30 ? " (Instagram corta en 30)" : " (ideal 5 a 8)"}
+                  </span>
+                  <button type="button" className={cn(btnGhost, "ml-auto")} onClick={copyCaption} disabled={!spec.caption}>
+                    <Copy size={13} /> Copiar caption
+                  </button>
+                </div>
               </div>
             </div>
           </Card>
 
+          {docs.length > 0 && (
+            <div>
+              <p className={cn(label, "mb-2")}>Vista previa en vivo · tocá una para editarla</p>
+              <PreviewStrip docs={docs} current={open} onPick={pick} />
+            </div>
+          )}
+
           {spec.slides.map((s, i) => (
-            <section key={i} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+            <section key={i} id={`slide-${i}`} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
               <header className="flex items-center gap-3 px-4 py-3">
                 <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(open === i ? null : i)}>
                   <span className="font-mono text-[11px] text-muted">{String(i + 1).padStart(2, "0")}</span>
@@ -225,6 +260,15 @@ export function Editor({ carousel, projectName, photos: initialPhotos, library, 
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6">
+          {docs.length > 0 && (
+            <div className="space-y-2">
+              <p className={label}>
+                Slide {String((open ?? 0) + 1).padStart(2, "0")} · así va a quedar
+              </p>
+              <PreviewLarge doc={docs[open ?? 0]} index={open ?? 0} />
+              <p className="text-[11.5px] text-muted">Al instante, con la misma plantilla. El scroll del sitio adentro del dispositivo se ve al generar.</p>
+            </div>
+          )}
           {carousel.files.length ? (
             <>
               {outdated && <p className="text-[12px] text-amber-300">Cambiaste textos después de generar: volvé a generar para verlos.</p>}

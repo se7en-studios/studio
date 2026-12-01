@@ -6,7 +6,9 @@
 <!--
   Plantilla de los carruseles de Instagram de los casos (1080×1350, 4:5).
   La abre scripts/carrusel.mjs con Chrome. Recibe en window.__CARRUSEL__:
-    { spec, index, mode: "full" | "bg" | "top", mark, label }  (label: la perspectiva, arriba de la portada)
+    { spec, index, mode: "full" | "bg" | "top" | "preview", mark, label }
+  mode "preview" es la vista previa del panel: como "full", pero los huecos de
+  video se ven (el video subido andando, o la ruta del sitio que va a hacer scroll).  (label: la perspectiva, arriba de la portada)
   mode "full" dibuja una slide fija entera; las slides con video se dibujan en
   dos capas, "bg" (todo menos el marco del dispositivo) y "top" (sólo el marco,
   con fondo transparente), y ffmpeg pone el sitio haciendo scroll en el medio.
@@ -59,6 +61,10 @@ body.m-top .slide{background:transparent!important}
 body.m-top .slide::before{display:none}
 body.m-top .slide>*:not(.fg){visibility:hidden}
 body.m-full .screen{display:none}
+/* vista previa del panel: el hueco se ve (video subido andando o la ruta del sitio) */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:repeating-linear-gradient(135deg,#ece8e0 0 22px,#e4dfd5 22px 44px);color:#5d5952;font-family:'IBM Plex Mono',monospace;font-size:26px;letter-spacing:.08em;text-align:center;padding:30px}
+.ph b{font-size:40px;color:#2b2926}
+.screen video{width:100%;height:100%;object-fit:cover;display:block}
 /* piezas */
 .step{padding:22px 0 22px 30px;border-left:3px solid var(--accent);margin-bottom:22px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 80%)}
 .step .k{font-family:'IBM Plex Mono',monospace;font-size:21px;letter-spacing:.2em;color:var(--accent)}
@@ -113,13 +119,16 @@ body.m-full .screen{display:none}
   /** Un teléfono: sombra abajo, pantalla (hueco) y marco arriba. */
   const phone = (x, y, w, h) => `
     <div class="pshadow" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>
-    <div class="screen" data-screen style="left:${x + 18}px;top:${y + 18}px;width:${w - 36}px;height:${h - 36}px"></div>
+    <div class="screen" data-screen style="left:${x + 18}px;top:${y + 18}px;width:${w - 36}px;height:${h - 36}px">${sitePh()}</div>
     <div class="bezel fg" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="sb">9:41${statusIcons}</div><div class="isl"></div></div>`;
   const host = (() => { try { return new URL(spec.url).host.replace(/^www\./, ""); } catch { return spec.url; } })();
   const browser = (x, y, w, h, path) => `
     <div class="bshadow" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>
-    <div class="screen" data-screen style="left:${x + 8}px;top:${y + 50}px;width:${w - 16}px;height:${h - 58}px"></div>
+    <div class="screen" data-screen style="left:${x + 8}px;top:${y + 50}px;width:${w - 16}px;height:${h - 58}px">${sitePh()}</div>
     <div class="bframe fg" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">🔒 ${esc(host + (path === "/" ? "" : path))}</span></div></div>`;
+  const preview = mode === "preview";
+  /** En la vista previa, lo que va a ir en la pantalla del dispositivo. */
+  const sitePh = () => (preview && s.page ? `<div class="ph"><b>▶</b>${esc(s.page.path)}${s.page.anchor ? `<span>desde «${esc(s.page.anchor)}»</span>` : ""}</div>` : "");
   const items = (list, cls) => list.map((it, i) => cls(it, i)).join("");
   const isVid = (v) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v || "");
   const cssUrl = (v) => `url('${esc(v).replace(/'/g, "%27")}')`;
@@ -132,7 +141,7 @@ body.m-full .screen{display:none}
    */
   const media = (src, box, pos) =>
     !src ? `<div class="abs" style="${box};background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)"></div>`
-    : isVid(src) ? `<div class="screen" data-screen data-video style="${box};background:#111"></div>`
+    : isVid(src) ? `<div class="screen" data-screen data-video style="${box};background:#111">${preview ? `<video src="${esc(src)}" muted autoplay loop playsinline></video>` : ""}</div>`
     : photo(src, box, pos);
 
   let html = "";

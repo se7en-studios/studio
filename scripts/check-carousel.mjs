@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -85,5 +85,16 @@ assert.deepEqual(plan.map((x) => x.item.id), ["a1", "b1", "a2", "a3"]);
 assert.deepEqual(plan.map((x) => x.date), ["2026-12-30", "2027-01-02", "2027-01-04", "2027-01-06"]);
 assert.equal(planSchedule([], "2026-12-30", 2, new Set()).length, 0);
 assert.equal(planSchedule([{ project_slug: "a" }, { project_slug: "a" }], "2026-12-30", 0, new Set())[1].date, "2026-12-31");
+
+// Lo que le falta a cada proyecto (lo que arma el piloto): en orden, y un carrusel viejo sin perspectiva cuenta como «caso».
+const falta = missingPerspectives(["a", "b"], [{ project_slug: "a", perspective: undefined }, { project_slug: "a", perspective: "usuario" }]);
+assert.equal(falta.length, 6 * 2 - 2);
+assert.deepEqual(falta[0], { slug: "a", perspective: "cliente" });
+assert.equal(falta.some((f) => f.slug === "a" && (f.perspective === "caso" || f.perspective === "usuario")), false);
+assert.deepEqual(falta[4], { slug: "b", perspective: "caso" });
+
+// Caption: caracteres con emojis contados como uno, hashtags sólo los de verdad.
+assert.deepEqual(captionStats("Hola 📍 Río Negro\n#diseño #web_ar #2026 precio#no"), { chars: 48, hashtags: 3 });
+assert.deepEqual(captionStats(""), { chars: 0, hashtags: 0 });
 
 console.log("check-carousel: ok");
