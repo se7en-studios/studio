@@ -17,7 +17,8 @@ const authorize = (request: Request) =>
   authorizeGithubJob(request, { audience: "se7en-carruseles", workflow: ".github/workflows/carruseles.yml" });
 
 const ID = /^[a-z0-9-]{1,80}$/;
-const NAME = /^\d{2}\.(png|mp4)$/;
+// Las slides (01.png, 02.mp4…) y el reel del carrusel.
+const NAME = /^(\d{2}\.(png|mp4)|reel\.mp4)$/;
 
 function errorResponse(e: unknown) {
   if (e instanceof PanelNotReady) return NextResponse.json({ error: e.message }, { status: 503 });

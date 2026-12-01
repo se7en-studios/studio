@@ -226,10 +226,10 @@ export function Perspectives({
           <p className="mt-2 text-[12px] text-muted">
             Piloto automático:{" "}
             {pilot ? (
-              <span className="text-emerald-300">prendido · todos los días arma 2 de las que faltan, las genera y agenda las listas</span>
+              <span className="text-emerald-300">prendido · todos los días arma un caso que falte y un tema libre, los genera y agenda los listos</span>
             ) : (
               <>
-                apagado · con <code className="rounded bg-white/[0.06] px-1">CARRUSELES_PILOTO=1</code> en Vercel se arma y agenda todo solo, 2 por día
+                apagado · con <code className="rounded bg-white/[0.06] px-1">CARRUSELES_PILOTO=1</code> en Vercel se arma y agenda todo solo: un caso y un tema libre por día
               </>
             )}
           </p>

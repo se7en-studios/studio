@@ -544,6 +544,97 @@ export function planSchedule<T extends { project_slug: string }>(
   });
 }
 
+/** Un aviso de calidad: en qué slide (índice desde 0; null = el carrusel entero) y qué revisar. */
+export type Aviso = { slide: number | null; text: string };
+
+/** Límites de lectura cómoda en el celular (no son de Instagram: son de diseño). */
+const LIMITS = { title: 45, lead: 140, item: 90, compare: 60 };
+
+/**
+ * Control de calidad antes de generar: lo que conviene revisar en el texto
+ * (largos, fotos que faltan o se repiten, el cierre, el caption). No bloquea
+ * nada; lo muestra el editor. Lo que no entra en el dibujo lo avisa aparte la
+ * vista previa (la plantilla mide de verdad).
+ */
+export function lintSpec(spec: CarouselSpec): Aviso[] {
+  const out: Aviso[] = [];
+  const seen = new Map<string, number>();
+  const media = (ref: string | null | undefined, i: number) => {
+    if (!ref) return;
+    const prev = seen.get(ref);
+    if (prev !== undefined) out.push({ slide: i, text: `Usa la misma foto o video que la slide ${String(prev + 1).padStart(2, "0")}.` });
+    else seen.set(ref, i);
+  };
+  spec.slides.forEach((s, i) => {
+    if (s.title.length > LIMITS.title) out.push({ slide: i, text: `Título largo (${s.title.length} caracteres): se lee mejor con menos de ${LIMITS.title}.` });
+    if (s.lead.length > LIMITS.lead) out.push({ slide: i, text: `Bajada larga (${s.lead.length} caracteres): mejor menos de ${LIMITS.lead}.` });
+    const items = "items" in s && Array.isArray(s.items) ? (s.items as (Item | string)[]) : [];
+    const long = items.filter((it) => (typeof it === "string" ? it : it.text).length > LIMITS.item).length;
+    if (long) out.push({ slide: i, text: `${long} ítem${long > 1 ? "s tienen" : " tiene"} el detalle largo: mejor menos de ${LIMITS.item} caracteres.` });
+    if (s.kind === "comparacion") {
+      const n = [...s.left.items, ...s.right.items].filter((x) => x.length > LIMITS.compare).length;
+      if (n) out.push({ slide: i, text: `${n} ítem${n > 1 ? "s" : ""} de la comparación ${n > 1 ? "son largos" : "es largo"}: mejor menos de ${LIMITS.compare} caracteres.` });
+    }
+    if (s.kind === "foto") {
+      if (!s.media) out.push({ slide: i, text: "La slide de foto no tiene foto ni video." });
+      media(s.media, i);
+    }
+    if (s.kind === "objetivo") media(s.image, i);
+    if (s.kind === "portada") media(s.bg, i);
+  });
+  const last = spec.slides.at(-1);
+  if (last && last.kind !== "cta") out.push({ slide: spec.slides.length - 1, text: "El carrusel no termina con el cierre: sumá la slide de cierre al final." });
+  const cap = captionStats(spec.caption);
+  if (!spec.caption.trim()) out.push({ slide: null, text: "Falta el caption." });
+  else if (cap.chars > 2200) out.push({ slide: null, text: `El caption tiene ${cap.chars} caracteres: Instagram corta en 2.200.` });
+  if (cap.hashtags > 30) out.push({ slide: null, text: `El caption tiene ${cap.hashtags} hashtags: Instagram corta en 30.` });
+  return out;
+}
+
+/**
+ * El próximo tema libre del piloto: la plantilla menos usada y, de sus ideas,
+ * la primera que todavía no se hizo. null si ya se hicieron todas.
+ */
+export function nextStudioIdea(done: { format: unknown; topic: unknown }[]): { format: FormatId; topic: string } | null {
+  const norm = (t: unknown) => String(t ?? "").toLocaleLowerCase("es").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const usedTopics = new Set(done.map((d) => norm(d.topic)));
+  const count = (id: FormatId) => done.filter((d) => d.format === id).length;
+  // Orden estable: menos usada primero; a igual uso, el orden de FORMATS.
+  const order = [...FORMATS].sort((a, b) => count(a.id) - count(b.id));
+  for (const f of order) {
+    const idea = f.ideas.find((i) => !usedTopics.has(norm(i)));
+    if (idea) return { format: f.id, topic: idea };
+  }
+  return null;
+}
+
+export type PilotJob = { slug: string; perspective: PerspectiveId } | { format: FormatId; topic: string };
+
+/**
+ * Lo que arma el piloto en una corrida: alterna una perspectiva de proyecto que
+ * falte y un tema libre del estudio (la plantilla menos usada), para que el feed
+ * tenga casos y contenido útil mezclados. Si se acaba uno, completa con el otro.
+ */
+export function pilotPlan(slugs: string[], existing: { project_slug: string; spec: { perspective?: unknown; format?: unknown; topic?: unknown } }[], perRun: number): PilotJob[] {
+  const persp = missingPerspectives(
+    slugs,
+    existing.filter((c) => !isFormat(c.spec.format)).map((c) => ({ project_slug: c.project_slug, perspective: c.spec.perspective })),
+  );
+  const done = existing.filter((c) => isFormat(c.spec.format)).map((c) => ({ format: c.spec.format, topic: c.spec.topic }));
+  const ideas: { format: FormatId; topic: string }[] = [];
+  for (let k = 0; k < perRun; k++) {
+    const idea = nextStudioIdea([...done, ...ideas]);
+    if (!idea) break;
+    ideas.push(idea);
+  }
+  const jobs: PilotJob[] = [];
+  for (let k = 0; jobs.length < perRun && (k < persp.length || k < ideas.length); k++) {
+    if (persp[k]) jobs.push(persp[k]);
+    if (ideas[k] && jobs.length < perRun) jobs.push(ideas[k]);
+  }
+  return jobs;
+}
+
 /** Lo que mira Instagram del caption: caracteres (corta en 2.200) y hashtags (corta en 30). */
 export function captionStats(caption: string) {
   return {
@@ -551,6 +642,9 @@ export function captionStats(caption: string) {
     hashtags: (caption.match(/(^|\s)#[\p{L}\p{N}_]+/gu) ?? []).length,
   };
 }
+
+/** El reel vertical que arma la tarea junto con las slides (no es parte del carrusel). */
+export const REEL = "reel.mp4";
 
 /** Nombre de archivo de cada slide: 01.mp4, 02.png… (en el orden del carrusel). */
 export function slideFileName(s: Slide, i: number) {

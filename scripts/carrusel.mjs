@@ -189,6 +189,7 @@ async function openSlide(browser, spec, index, mode, scale) {
   await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
   const err = await page.evaluate(() => window.__ERROR__);
   if (err) throw new Error(`Plantilla, slide ${index + 1}: ${err}`);
+  if (mode !== "top") for (const a of await page.evaluate(() => window.__AVISOS__ ?? [])) console.warn(`  ⚠ slide ${index + 1}: ${a}`);
   return page;
 }
 
@@ -298,6 +299,31 @@ async function renderMediaVideo(browser, spec, index, file, tmp) {
   ], { maxBuffer: 16 * 1024 * 1024 });
 }
 
+/** Segundos de cada slide en el reel: las fijas, y las de video (que se cortan o se estiran al último cuadro). */
+const REEL_STILL = 3, REEL_VIDEO = 5;
+
+/**
+ * El reel del carrusel: las mismas slides una atrás de otra en vertical
+ * (1080×1920), cada una centrada sobre el fondo oscuro, con un fundido corto
+ * entre slides. Sin audio: la música se elige en Instagram al subirlo.
+ */
+async function renderReel(dir, names, file) {
+  const inputs = [], filters = [];
+  names.forEach((name, i) => {
+    const video = name.endsWith(".mp4");
+    const d = video ? REEL_VIDEO : REEL_STILL;
+    inputs.push(...(video ? ["-i", join(dir, name)] : ["-loop", "1", "-framerate", String(FPS), "-t", String(d), "-i", join(dir, name)]));
+    filters.push(
+      `[${i}:v]scale=${W}:${H}:flags=lanczos,setsar=1,fps=${FPS},` +
+        (video ? `tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},setpts=PTS-STARTPTS,` : "") +
+        `pad=${W}:1920:0:${(1920 - H) / 2}:color=0x0a0a0a,format=yuv420p,fade=t=in:st=0:d=0.25,fade=t=out:st=${d - 0.25}:d=0.25[v${i}]`,
+    );
+  });
+  const fc = `${filters.join(";")};${names.map((_, i) => `[v${i}]`).join("")}concat=n=${names.length}:v=1:a=0[out]`;
+  const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "20"] : ["-preset", "p7", "-rc", "vbr", "-cq", "20", "-b:v", "8M"];
+  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-filter_complex", fc, "-map", "[out]", "-r", String(FPS), "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file], { maxBuffer: 16 * 1024 * 1024 });
+}
+
 /** Sube los archivos directo a Storage con las URLs firmadas que da el panel. */
 async function upload(dir, names) {
   const { targets } = await panel("POST", "subir", { names });
@@ -358,6 +384,14 @@ async function main() {
       } else await renderStatic(browser, spec, i, file);
       names.push(name);
       console.log(`✓ ${name}  ${Math.round(statSync(file).size / 1024)} KB`);
+    }
+    // El reel es un extra: si falla, el carrusel sale igual.
+    try {
+      await renderReel(dir, names, join(dir, "reel.mp4"));
+      names.push("reel.mp4");
+      console.log(`✓ reel.mp4  ${Math.round(statSync(join(dir, "reel.mp4")).size / 1024)} KB`);
+    } catch (e) {
+      console.warn(`⚠ no se pudo armar el reel: ${e instanceof Error ? e.message.slice(0, 300) : e}`);
     }
     if (ID) await upload(dir, names);
     console.log(`${names.length} archivos ${ID ? "subidos" : `en ${dir}/`}.`);
