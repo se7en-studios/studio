@@ -65,6 +65,6 @@ jobs:
         with:
           name: carrusel
           path: .carrusel/
-          include-hidden-files: false
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
