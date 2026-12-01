@@ -39,6 +39,24 @@ create table if not exists ig_publications (
   metrics_at timestamptz
 );
 
+-- Si las tablas ya existían a medio crear (por ejemplo, de una corrida
+-- incompleta), `create table if not exists` no las toca: esto les agrega lo
+-- que falte, sin borrar nada.
+alter table ig_account add column if not exists username text not null default '';
+alter table ig_account add column if not exists connected_by text check (connected_by in ('franco', 'federico'));
+alter table ig_account add column if not exists updated_at timestamptz not null default now();
+alter table ig_publications add column if not exists status text not null default 'programado';
+alter table ig_publications add column if not exists scheduled_for date;
+alter table ig_publications add column if not exists approved_by text check (approved_by in ('franco', 'federico'));
+alter table ig_publications add column if not exists approved_at timestamptz not null default now();
+alter table ig_publications add column if not exists container_id text;
+alter table ig_publications add column if not exists ig_media_id text;
+alter table ig_publications add column if not exists permalink text;
+alter table ig_publications add column if not exists published_at timestamptz;
+alter table ig_publications add column if not exists error text;
+alter table ig_publications add column if not exists metrics jsonb;
+alter table ig_publications add column if not exists metrics_at timestamptz;
+
 create index if not exists ig_publications_carousel_idx on ig_publications (carousel_id);
 create index if not exists ig_publications_status_idx on ig_publications (status, scheduled_for);
 -- Un carrusel no se publica dos veces del mismo tipo.
