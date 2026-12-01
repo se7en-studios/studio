@@ -302,7 +302,16 @@ async function instagramProps(
       ),
     };
   } catch (e) {
+    // Instagram es opcional: si su parte de la base falla (tabla sin crear o a
+    // medio crear), se avisa en su tarjeta y el resto de la página sigue andando.
     if (e instanceof PanelNotReady) return { ...base, notReady: e.message };
-    throw e;
+    console.error(
+      "[carruseles] instagram:",
+      e instanceof Error ? e.message : e,
+    );
+    return {
+      ...base,
+      notReady: `La parte de Instagram de la base está incompleta (${e instanceof Error ? e.message : "error"}): volvé a correr supabase/instagram.sql en Supabase.`,
+    };
   }
 }
