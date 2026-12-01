@@ -1,0 +1,339 @@
+/**
+ * Dibuja un carrusel de Instagram de un caso (/admin/carruseles): una PNG de
+ * 2160×2700 por cada slide fija y un MP4 de 1080×1350 por cada slide con video
+ * (el sitio real del proyecto haciendo scroll adentro de un teléfono o de un
+ * navegador). Lo corre .github/workflows/carruseles.yml cuando se aprieta
+ * «Generar» en el panel. También se puede correr a mano:
+ *
+ *   PANEL_URL=https://se7enstudio.vercel.app CRON_SECRET=… node scripts/carrusel.mjs --id <id>
+ *   node scripts/carrusel.mjs --spec carrusel.json [--out .carrusel]   (local, sin subir)
+ *
+ * Necesita Chrome (CHROME_PATH o el que cachea Puppeteer) y ffmpeg con libx264
+ * (FFMPEG_PATH; FFMPEG_ENCODER cambia el códec, p. ej. h264_nvenc en una compu
+ * con placa NVIDIA).
+ *
+ * Cómo se arma un video: la plantilla se dibuja en dos capas, el fondo (textos,
+ * sombra del dispositivo) y el marco del dispositivo con fondo transparente;
+ * entre las dos, ffmpeg pone la captura del sitio recortada a la pantalla y
+ * corriéndose con pausas, y al final vuelve arriba para que el loop de
+ * Instagram no salte.
+ */
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import puppeteer from "puppeteer-core";
+
+const run = promisify(execFile);
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+
+const ID = flag("--id");
+const SPEC_FILE = flag("--spec");
+const OUT = flag("--out") ?? ".carrusel";
+const PANEL = (process.env.PANEL_URL ?? "").replace(/\/$/, "");
+const SECRET = process.env.CRON_SECRET ?? "";
+const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const ENCODER = process.env.FFMPEG_ENCODER || "libx264";
+const W = 1080, H = 1350;
+const FPS = 30;
+const TEMPLATE = pathToFileURL(join(here, "carrusel", "plantilla.html")).href;
+const MARK = `data:image/png;base64,${readFileSync(join(here, "..", "public", "logo-simbolo.png")).toString("base64")}`;
+
+/** Cómo se saca cada tipo de captura del sitio. */
+const DEVICES = {
+  phone: { viewport: { width: 430, height: 932, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, maxHeight: 9000 },
+  browser: { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 }, maxHeight: 6000 },
+};
+const MOBILE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const isVideo = (s) => s.kind === "portada" || s.kind === "funcion";
+const fileName = (s, i) => `${String(i + 1).padStart(2, "0")}.${isVideo(s) ? "mp4" : "png"}`;
+
+function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const root = join(homedir(), ".cache", "puppeteer", "chrome");
+  if (existsSync(root))
+    for (const dir of readdirSync(root))
+      for (const bin of [join(root, dir, "chrome-win64", "chrome.exe"), join(root, dir, "chrome-linux64", "chrome")])
+        if (existsSync(bin)) return bin;
+  for (const bin of ["/usr/bin/google-chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"]) if (existsSync(bin)) return bin;
+  return null;
+}
+
+async function authorization() {
+  if (SECRET) return `Bearer ${SECRET}`;
+  const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, token = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (!url || !token) throw new Error("Falta CRON_SECRET (o correrlo en GitHub Actions con permissions: id-token: write).");
+  const res = await fetch(`${url}&audience=se7en-carruseles`, { headers: { Authorization: `bearer ${token}` } });
+  if (!res.ok) throw new Error(`GitHub no dio el token de la tarea (${res.status}).`);
+  return `Bearer ${(await res.json()).value}`;
+}
+
+async function panel(method, step, body) {
+  const q = new URLSearchParams({ id: ID, ...(step ? { step } : {}) });
+  const res = await fetch(`${PANEL}/api/cron/carruseles?${q}`, {
+    method,
+    headers: { Authorization: await authorization(), ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`El panel respondió ${res.status}: ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+
+/**
+ * La página entera de a una pantalla, como capturar-sitios.mjs: cada tramo se
+ * saca cuando está a la vista (las secciones que aparecen al hacer scroll, si
+ * no, salen en blanco) y después se pegan en una sola PNG. Los menús fijos
+ * salen sólo en el primer tramo.
+ */
+async function capturePage(browser, url, device, anchors) {
+  const { viewport, maxHeight } = DEVICES[device];
+  const page = await browser.newPage();
+  try {
+    if (device === "phone") await page.setUserAgent(MOBILE_UA);
+    await page.setViewport(viewport);
+    const res = await page.goto(url, { waitUntil: "networkidle2", timeout: 60_000 });
+    if (!res || res.status() >= 400) throw new Error(`${url} respondió ${res?.status() ?? "nada"}`);
+    await sleep(2500);
+    const height = Math.min(await page.evaluate(() => document.documentElement.scrollHeight), maxHeight);
+    // Dónde está cada texto de arranque (en px de la página; -1 si no aparece).
+    const anchorY = await page.evaluate((list) => {
+      const out = {};
+      for (const a of list) {
+        const want = a.toLocaleLowerCase("es");
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        out[a] = -1;
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.toLocaleLowerCase("es").includes(want)) continue;
+          const r = n.parentElement.getBoundingClientRect();
+          if (r.width && r.height) {
+            out[a] = Math.max(0, r.top + window.scrollY - 70);
+            break;
+          }
+        }
+      }
+      return out;
+    }, anchors);
+    const parts = [];
+    for (let top = 0, i = 0; top < height; top += viewport.height, i++) {
+      const y = Math.min(top, Math.max(0, height - viewport.height));
+      await page.evaluate((v) => window.scrollTo(0, v), y);
+      await sleep(i === 0 ? 500 : 1100);
+      // Desde el segundo tramo: fuera lo fijo y los menús que siguen al scroll
+      // (encabezados que bajan con transform y quedan pegados arriba de la pantalla).
+      if (i > 0)
+        await page.evaluate(() => {
+          for (const el of document.querySelectorAll("body *")) {
+            const pos = getComputedStyle(el).position;
+            if (pos === "fixed" || pos === "sticky") el.style.visibility = "hidden";
+          }
+          for (const el of document.querySelectorAll("header, nav, [role=banner]")) {
+            const r = el.getBoundingClientRect();
+            if (r.top < 12 && r.bottom > 0 && r.height < window.innerHeight * 0.4) el.style.visibility = "hidden";
+          }
+        });
+      const png = await page.screenshot({ type: "png", clip: { x: 0, y, width: viewport.width, height: Math.min(viewport.height, height) } });
+      parts.push({ top: y, data: Buffer.from(png).toString("base64") });
+    }
+    const scale = viewport.deviceScaleFactor;
+    const sheet = await browser.newPage();
+    try {
+      const b64 = await sheet.evaluate(
+        async (parts, w, h, scale) => {
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(w * scale);
+          cv.height = Math.round(h * scale);
+          const g = cv.getContext("2d");
+          for (const p of parts) {
+            const img = new Image();
+            img.src = `data:image/png;base64,${p.data}`;
+            await img.decode();
+            g.drawImage(img, 0, Math.round(p.top * scale));
+          }
+          return cv.toDataURL("image/png").split(",")[1];
+        },
+        parts,
+        viewport.width,
+        height,
+        scale,
+      );
+      return { png: Buffer.from(b64, "base64"), anchorY };
+    } finally {
+      await sheet.close();
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+/** Abre la plantilla con una slide. Devuelve la página lista (fuentes e imágenes cargadas). */
+async function openSlide(browser, spec, index, mode, scale) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: W, height: H, deviceScaleFactor: scale });
+  await page.evaluateOnNewDocument((data) => {
+    window.__CARRUSEL__ = data;
+  }, { spec, index, mode, mark: MARK });
+  await page.goto(TEMPLATE, { waitUntil: "networkidle0", timeout: 60_000 });
+  await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
+  const err = await page.evaluate(() => window.__ERROR__);
+  if (err) throw new Error(`Plantilla, slide ${index + 1}: ${err}`);
+  return page;
+}
+
+async function renderStatic(browser, spec, index, file) {
+  const page = await openSlide(browser, spec, index, "full", 2);
+  try {
+    writeFileSync(file, await page.screenshot({ type: "png" }));
+  } finally {
+    await page.close();
+  }
+}
+
+/** Expresión de ffmpeg: y del recorte en función de t, con pausas y movimientos suaves. */
+function scrollExpr(start, stops) {
+  let expr = String(start), prev = start;
+  for (const { t0, t1, y } of stops) {
+    const d = y - prev;
+    prev = y;
+    if (d) expr += `+(${d})*(1-cos(PI*clip((t-${t0})/(${t1 - t0}),0,1)))/2`;
+  }
+  return expr;
+}
+
+async function renderVideo(browser, spec, index, strip, file, tmp) {
+  const stripHeight = strip.height;
+  const bgFile = join(tmp, `${index}-bg.png`), topFile = join(tmp, `${index}-top.png`), stripFile = join(tmp, `${index}-strip.png`);
+  const bg = await openSlide(browser, spec, index, "bg", 1);
+  let rect;
+  try {
+    writeFileSync(bgFile, await bg.screenshot({ type: "png" }));
+    rect = await bg.evaluate(() => {
+      const r = document.querySelector("[data-screen]").getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+  } finally {
+    await bg.close();
+  }
+  const top = await openSlide(browser, spec, index, "top", 1);
+  try {
+    writeFileSync(topFile, await top.screenshot({ type: "png", omitBackground: true }));
+  } finally {
+    await top.close();
+  }
+
+  // La captura escalada al ancho de la pantalla; lo visible termina en el borde de la slide.
+  const w = rect.w - (rect.w % 2);
+  const scaledH = Math.floor((stripHeight * w) / strip.width);
+  const visible = Math.min(rect.h, H - rect.y);
+  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", strip.file, "-vf", `scale=${w}:-1:flags=lanczos`, stripFile]);
+  const bottom = Math.max(0, scaledH - visible);
+  // Con texto de arranque: desde ahí y unas tres pantallas. Sin: la página entera.
+  const anchor = strip.anchorY?.[spec.slides[index].page.anchor] ?? -1;
+  const start = anchor > 0 ? Math.min(bottom, Math.round((anchor * strip.scale * w) / strip.width)) : 0;
+  const end = anchor > 0 ? Math.min(bottom, start + visible * 3) : bottom;
+  const range = end - start;
+  // Hasta 4 paradas repartidas; 1,3 s moviéndose y 1 s quieta cada una, y al final vuelve al principio.
+  const n = range > 20 ? Math.min(4, Math.max(1, Math.ceil(range / (visible * 0.85)))) : 0;
+  const stops = [];
+  let t = 1.3;
+  for (let i = 1; i <= n; i++) {
+    stops.push({ t0: t, t1: t + 1.3, y: start + Math.round((range * i) / n) });
+    t += 1.3 + 1.0;
+  }
+  if (n) stops.push({ t0: t, t1: t + 1.1, y: start });
+  const dur = (n ? t + 1.2 : 6).toFixed(2);
+
+  const fc = `[1:v]crop=w=${w}:h=${visible}:x=0:y='${scrollExpr(start, stops)}'[c];[0:v][c]overlay=x=${rect.x}:y=${rect.y}:shortest=1[a];[a][2:v]overlay=0:0:shortest=1[v]`;
+  const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "18"] : ["-preset", "p7", "-rc", "vbr", "-cq", "18", "-b:v", "10M"];
+  await run(FFMPEG, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", bgFile,
+    "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", stripFile,
+    "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", topFile,
+    "-filter_complex", fc, "-map", "[v]", "-r", String(FPS),
+    "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file,
+  ], { maxBuffer: 16 * 1024 * 1024 });
+}
+
+/** Sube los archivos directo a Storage con las URLs firmadas que da el panel. */
+async function upload(dir, names) {
+  const { targets } = await panel("POST", "subir", { names });
+  const done = [];
+  for (const t of targets) {
+    const local = join(dir, t.name);
+    const body = new FormData();
+    body.append("cacheControl", "3600");
+    body.append("", new Blob([readFileSync(local)], { type: t.name.endsWith(".mp4") ? "video/mp4" : "image/png" }), t.name);
+    const res = await fetch(t.url, { method: "PUT", headers: { "x-upsert": "false" }, body });
+    if (!res.ok) throw new Error(`No se subió ${t.name} (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    done.push({ name: t.name, path: t.path, size: statSync(local).size });
+    console.log(`  ↑ ${t.name}`);
+  }
+  await panel("POST", "listo", { files: done });
+}
+
+async function main() {
+  if (!ID && !SPEC_FILE) throw new Error("Uso: --id <carrusel> (con PANEL_URL) o --spec archivo.json");
+  if (ID && !PANEL) throw new Error("Falta PANEL_URL.");
+  const executablePath = findChrome();
+  if (!executablePath) throw new Error("No se encontró Chrome. Exportar CHROME_PATH o correr `npx puppeteer browsers install chrome`.");
+
+  const spec = ID ? (await panel("GET")).spec : JSON.parse(readFileSync(SPEC_FILE, "utf8"));
+  if (ID) await panel("POST", "empezo");
+  const dir = ID ? join(OUT, ID) : OUT;
+  const tmp = join(dir, ".tmp");
+  mkdirSync(tmp, { recursive: true });
+
+  const browser = await puppeteer.launch({ executablePath, headless: true, args: ["--lang=es-AR", "--hide-scrollbars", "--force-color-profile=srgb"] });
+  try {
+    // Una captura por cada página del sitio que aparece (la misma puede servir a dos slides).
+    const strips = new Map();
+    const videoSlides = spec.slides.filter(isVideo);
+    for (const s of videoSlides) {
+      const key = `${s.page.device} ${s.page.path}`;
+      if (strips.has(key)) continue;
+      const url = new URL(s.page.path, spec.url + "/").href;
+      const anchors = [...new Set(videoSlides.filter((o) => `${o.page.device} ${o.page.path}` === key && o.page.anchor).map((o) => o.page.anchor))];
+      console.log(`📸 ${url} (${s.page.device === "phone" ? "celular" : "escritorio"})`);
+      const { png, anchorY } = await capturePage(browser, url, s.page.device, anchors);
+      for (const [a, y] of Object.entries(anchorY)) if (y < 0) console.warn(`  ⚠ no se encontró «${a}»: arranca arriba`);
+      const file = join(tmp, `pagina-${strips.size}.png`);
+      writeFileSync(file, png);
+      const { viewport } = DEVICES[s.page.device];
+      strips.set(key, { file, width: viewport.width * viewport.deviceScaleFactor, height: png.readUInt32BE(20), scale: viewport.deviceScaleFactor, anchorY });
+    }
+
+    const names = [];
+    for (const [i, s] of spec.slides.entries()) {
+      const name = fileName(s, i);
+      const file = join(dir, name);
+      if (isVideo(s)) {
+        const strip = strips.get(`${s.page.device} ${s.page.path}`);
+        await renderVideo(browser, spec, i, strip, file, tmp);
+      } else await renderStatic(browser, spec, i, file);
+      names.push(name);
+      console.log(`✓ ${name}  ${Math.round(statSync(file).size / 1024)} KB`);
+    }
+    if (ID) await upload(dir, names);
+    console.log(`${names.length} archivos ${ID ? "subidos" : `en ${dir}/`}.`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(async (e) => {
+  const message = e instanceof Error ? e.message : String(e);
+  console.error(`✗ ${message}`);
+  if (ID && PANEL) await panel("POST", "error", { message }).catch(() => {});
+  process.exit(1);
+});

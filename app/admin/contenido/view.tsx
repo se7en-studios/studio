@@ -274,6 +274,9 @@ function Files({ files }: { files: ContentFile[] }) {
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
+              ) : f.mime.startsWith("video/") && f.url ? (
+                // El primer cuadro del video, sin cargarlo entero (los carruseles traen videos).
+                <video src={`${f.url}#t=0.5`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
               ) : (
                 <FileVideo size={22} className="text-muted" />
               )}

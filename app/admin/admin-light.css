@@ -4,6 +4,7 @@
 .admin-app[data-theme="light"] .bg-black\/20 { background-color: rgba(11, 11, 12, 0.05); }
 .admin-app[data-theme="light"] .bg-white\/10 { background-color: rgba(11, 11, 12, 0.11); }
 .admin-app[data-theme="light"] .bg-white\/20 { background-color: rgba(11, 11, 12, 0.22); }
+.admin-app[data-theme="light"] .bg-white\/30 { background-color: rgba(11, 11, 12, 0.33); }
 .admin-app[data-theme="light"] .bg-white\/5 { background-color: rgba(11, 11, 12, 0.055); }
 .admin-app[data-theme="light"] .bg-white\/\[0\.012\] { background-color: rgba(11, 11, 12, 0.013); }
 .admin-app[data-theme="light"] .bg-white\/\[0\.02\] { background-color: rgba(11, 11, 12, 0.022); }

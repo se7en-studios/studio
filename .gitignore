@@ -47,6 +47,8 @@ next-env.d.ts
 
 # capturas de scripts/capturar-sitios.mjs --local
 /.capturas
+# carruseles de scripts/carrusel.mjs
+/.carrusel
 
 # línea de base de npm run bundle-size — es una medición de la máquina de cada
 # quien, no un número compartido
