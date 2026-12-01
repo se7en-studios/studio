@@ -3,6 +3,7 @@ import { createDraft, pilotOn } from "@/lib/admin/carousel-draft";
 import { pilotPlan } from "@/lib/admin/carousel-shared";
 import { listCarousels, scheduleAllReady } from "@/lib/admin/carousels";
 import { authorizeCron } from "@/lib/admin/cron";
+import { formatScores } from "@/lib/admin/instagram";
 import { caseProjects, listProjects } from "@/lib/admin/panel";
 
 // Piloto automático de los carruseles (vercel.json: una vez por día). Apagado
@@ -27,10 +28,13 @@ export async function GET(request: Request) {
     (p) => p.url,
   );
   const existing = await listCarousels();
+  // Las plantillas que mejor rinden en Instagram van primero (si hay métricas).
+  const scores = await formatScores().catch(() => ({}));
   const todo = pilotPlan(
     projects.map((p) => p.slug),
     existing,
     PER_RUN,
+    scores,
   );
 
   // En paralelo: cada uno tarda 1-2 minutos leyendo el sitio y la función corta a los 5.

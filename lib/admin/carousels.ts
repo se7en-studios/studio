@@ -258,7 +258,13 @@ export async function saveRender(
   }
   // El reel es opcional (si falló al armarse, el carrusel sale igual) y va al final.
   const reel = byName.get(REEL);
-  if (reel?.path.startsWith(`${folder(id)}/`)) files.push({ path: reel.path, name: REEL, size: Math.max(0, Math.round(reel.size)), mime: "video/mp4" });
+  if (reel?.path.startsWith(`${folder(id)}/`))
+    files.push({
+      path: reel.path,
+      name: REEL,
+      size: Math.max(0, Math.round(reel.size)),
+      mime: "video/mp4",
+    });
   const now = new Date().toISOString();
   const { error } = await client()
     .from("carousels")
@@ -284,6 +290,36 @@ export async function saveRender(
     if (post.error) return; // ante la duda, no se borra nada
   }
   await removeFolder(id, keep);
+}
+
+// --- Para publicar en Instagram ------------------------------------------------------
+
+/**
+ * Lo que necesita el publicador de un carrusel generado: el caption y cada
+ * archivo con una URL firmada que Instagram pueda bajar (dura una hora: alcanza
+ * para crear los contenedores; Instagram copia el archivo al recibirlo).
+ */
+export async function carouselForPublish(
+  id: string,
+): Promise<{
+  title: string;
+  spec: CarouselSpec;
+  files: { name: string; mime: string; url: string }[];
+} | null> {
+  const row = await getRow(id);
+  if (!row) return null;
+  if (row.status !== "listo" || !row.files.length)
+    throw new Error("Primero hay que generar el carrusel.");
+  const urls = await sign(row.files.map((f) => f.path));
+  const files = row.files.map((f) => {
+    const url = urls.get(f.path);
+    if (!url)
+      throw new Error(
+        `No se pudo preparar ${f.name} para Instagram. Probá de nuevo.`,
+      );
+    return { name: f.name, mime: f.mime, url };
+  });
+  return { title: row.title, spec: cleanSpec(row.spec), files };
 }
 
 // --- Material del proyecto -------------------------------------------------------
@@ -426,7 +462,11 @@ export async function toContentPost(
       title: row.title,
       steps: `Subí los ${slides.length} archivos en orden (01, 02, …) como un solo carrusel.`,
       tips: [
-        ...(reel ? ["Hay un reel del mismo carrusel (reel.mp4) en /admin/carruseles: subilo otro día como reel, con música de Instagram."] : []),
+        ...(reel
+          ? [
+              "Hay un reel del mismo carrusel (reel.mp4) en /admin/carruseles: subilo otro día como reel, con música de Instagram.",
+            ]
+          : []),
         ...(videos.length
           ? [
               `${videos.join(", ")} son videos: Instagram los acepta mezclados con las imágenes.`,
