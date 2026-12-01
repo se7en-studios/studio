@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { panelSession } from "@/lib/admin/auth";
 import type { Carousel } from "@/lib/admin/carousel-shared";
-import { dispatchMissing, getCarousel, projectMedia, signRefs } from "@/lib/admin/carousels";
+import { dispatchMissing, getCarousel, projectMedia, signRefs, studioMedia } from "@/lib/admin/carousels";
+import { STUDIO_SLUG } from "@/lib/admin/carousel-shared";
 import { getProject, PanelNotReady } from "@/lib/admin/panel";
 import { AdminGate, SetupNotice } from "../../ui";
 import { Editor } from "../editor";
@@ -34,7 +35,7 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
   JSON.stringify(carousel.spec, (_k, v) => (typeof v === "string" && v.startsWith("panel:") ? (refs.push(v), v) : v));
   const [photos, library, template] = await Promise.all([
     signRefs(refs).catch(() => ({})),
-    projectMedia(carousel.project_slug).catch(() => []),
+    carousel.project_slug === STUDIO_SLUG ? studioMedia() : projectMedia(carousel.project_slug).catch(() => []),
     // La misma plantilla que dibuja los archivos, para la vista previa en vivo (next.config la incluye en el bundle).
     readFile(join(process.cwd(), "scripts", "carrusel", "plantilla.html"), "utf8").catch(() => null),
   ]);
@@ -44,7 +45,7 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
       // Que el editor arranque de cero si el carrusel cambia por fuera (otra pestaña, la tarea de GitHub).
       key={`${carousel.id}-${carousel.updated_at}-${carousel.status}`}
       carousel={carousel}
-      projectName={project?.name ?? carousel.project_slug}
+      projectName={project?.name ?? (carousel.project_slug === STUDIO_SLUG ? "Se7en" : carousel.project_slug)}
       photos={photos}
       library={library}
       template={template}

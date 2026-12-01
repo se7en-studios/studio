@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { GalleryHorizontal, Layers } from "lucide-react";
+import { GalleryHorizontal, Layers, LayoutTemplate } from "lucide-react";
 import { panelSession } from "@/lib/admin/auth";
 import { aiMissing } from "@/lib/admin/carousel-ai";
-import { STATUS_LABEL, isPerspective, perspectiveLabel, type Carousel } from "@/lib/admin/carousel-shared";
+import { STATUS_LABEL, STUDIO_SLUG, carouselLabel, isFormat, isPerspective, type Carousel, type FormatId } from "@/lib/admin/carousel-shared";
 import { dispatchMissing, listCarousels } from "@/lib/admin/carousels";
 import { caseProjects, listProjects, PanelNotReady, type PanelProject } from "@/lib/admin/panel";
 import { db } from "@/lib/admin/db";
 import { AdminGate, PageHeader, SetupNotice, dayLabel } from "../ui";
 import { Card, Empty } from "../kit";
+import { FormatLibrary } from "./format-library";
 import { NewCarousel } from "./new-carousel";
 import { Perspectives, type Done } from "./perspectives";
 import { pilotOn } from "@/lib/admin/carousel-draft";
@@ -30,7 +31,7 @@ export default async function CarruselesPage() {
   }
   const projects: PanelProject[] = db() ? await listProjects().catch(() => caseProjects()) : caseProjects();
   const withSite = projects.filter((p) => p.url);
-  const names = Object.fromEntries(projects.map((p) => [p.slug, p.name]));
+  const names: Record<string, string> = { [STUDIO_SLUG]: "Se7en", ...Object.fromEntries(projects.map((p) => [p.slug, p.name])) };
   const missing = [aiMissing(), dispatchMissing()].filter((x): x is string => Boolean(x));
   // Por proyecto, el último carrusel de cada perspectiva (la lista viene del más nuevo al más viejo).
   const counts = {
@@ -39,7 +40,13 @@ export default async function CarruselesPage() {
     working: carousels.filter((c) => c.status === "en_cola" || c.status === "generando").length,
   };
   const done: Record<string, Done[]> = {};
+  // Cuántos carruseles de tema libre hay de cada plantilla.
+  const used: Partial<Record<FormatId, number>> = {};
   for (const c of carousels) {
+    if (isFormat(c.spec.format)) {
+      used[c.spec.format] = (used[c.spec.format] ?? 0) + 1;
+      continue; // los de tema libre no cuentan como perspectiva de un proyecto
+    }
     const perspective = isPerspective(c.spec.perspective) ? c.spec.perspective : "caso";
     const list = (done[c.project_slug] ??= []);
     if (!list.some((d) => d.perspective === perspective)) list.push({ id: c.id, perspective, status: c.status });
@@ -48,9 +55,9 @@ export default async function CarruselesPage() {
   return (
     <div className="space-y-8">
       <PageHeader title="Carruseles" right={!setup && <NewCarousel projects={withSite.map((p) => ({ slug: p.slug, name: p.name }))} ai={!aiMissing()} canGenerate={!dispatchMissing()} />}>
-        Cada proyecto contado desde distintas perspectivas, listo para Instagram: la IA lee el sitio, elige las fotos y
-        videos del proyecto y propone las slides; al generar salen las imágenes y los videos (el sitio real haciendo
-        scroll y los videos que subas).
+        Carruseles completos para Instagram: cada proyecto contado desde distintas perspectivas, o un tema libre con una
+        plantilla de contenido. La IA lee el sitio, escribe las slides y el caption y elige las fotos y videos; al generar
+        salen las imágenes y los videos listos para subir.
       </PageHeader>
 
       {setup ? (
@@ -84,6 +91,14 @@ export default async function CarruselesPage() {
             </Card>
           )}
 
+          <Card title="Plantillas de contenido" icon={<LayoutTemplate size={15} />}>
+            <p className="px-4 pt-4 text-[13px] text-muted">
+              Para los posts que no son un caso: los formatos que más se guardan y comparten en las cuentas de estudios de diseño y
+              desarrollo. Tocá una idea para arrancar con ella, o escribí tu tema.
+            </p>
+            <FormatLibrary used={used} />
+          </Card>
+
           <Card title="Todos los carruseles" icon={<GalleryHorizontal size={15} />} count={carousels.length}>
             {carousels.length === 0 ? (
               <Empty icon={<GalleryHorizontal size={22} />} title="Todavía no hay carruseles">
@@ -98,7 +113,7 @@ export default async function CarruselesPage() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] text-foreground">{c.title}</span>
                         <span className="block truncate text-[12px] text-muted">
-                          {names[c.project_slug] ?? c.project_slug} · {perspectiveLabel(c.spec.perspective)} · {c.spec.slides.length} slides · editado {dayLabel(c.updated_at).toLowerCase()}
+                          {names[c.project_slug] ?? c.project_slug} · {carouselLabel(c.spec)} · {c.spec.slides.length} slides · editado {dayLabel(c.updated_at).toLowerCase()}
                         </span>
                       </span>
                       <StatusDot status={c.status} label={STATUS_LABEL[c.status]} />

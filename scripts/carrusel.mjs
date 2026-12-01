@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import puppeteer from "puppeteer-core";
 // Las mismas reglas que el panel: qué slide es video y cómo se llama cada archivo.
-import { isVideo, perspectiveLabel, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
+import { carouselLabel, isVideo, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -184,7 +184,7 @@ async function openSlide(browser, spec, index, mode, scale) {
   await page.setViewport({ width: W, height: H, deviceScaleFactor: scale });
   await page.evaluateOnNewDocument((data) => {
     window.__CARRUSEL__ = data;
-  }, { spec, index, mode, mark: MARK, label: perspectiveLabel(spec.perspective) });
+  }, { spec, index, mode, mark: MARK, label: carouselLabel(spec) });
   await page.goto(TEMPLATE, { waitUntil: "networkidle0", timeout: 60_000 });
   await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
   const err = await page.evaluate(() => window.__ERROR__);

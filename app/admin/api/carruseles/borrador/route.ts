@@ -12,17 +12,15 @@ export const maxDuration = 300;
 const SLUG = /^[a-z0-9-]{1,64}$/;
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as {
-    slug?: string;
-    blank?: boolean;
-    perspective?: string;
-    generate?: boolean;
-  };
+  const body = (await request.json().catch(() => ({}))) as { slug?: string; blank?: boolean; perspective?: string; generate?: boolean; format?: string; topic?: string };
   return withSession(async (me) => {
     const slug = String(body.slug ?? "");
-    if (!SLUG.test(slug)) throw new Error("Proyecto inválido.");
+    // En un tema libre el proyecto es opcional (sin proyecto: contenido general del estudio).
+    if (slug ? !SLUG.test(slug) : !body.format) throw new Error("Proyecto inválido.");
     const out = await createDraft({
-      slug,
+      slug: slug || undefined,
+      format: body.format,
+      topic: body.topic,
       perspective: body.perspective,
       blank: Boolean(body.blank),
       generate: Boolean(body.generate),

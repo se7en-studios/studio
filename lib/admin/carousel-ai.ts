@@ -1,16 +1,25 @@
-// Borrador de un carrusel con Claude: lee el sitio del proyecto (web fetch), lo
-// que el portfolio ya dice del caso y el material que hay (fotos y videos), y
-// propone las slides y el caption en el formato de carousel-shared.ts desde la
-// perspectiva pedida. Sólo servidor (usa ANTHROPIC_API_KEY).
+// Borrador de un carrusel con Claude: lee el sitio (web fetch), lo que el
+// portfolio ya dice del caso y el material que hay (fotos y videos), y propone
+// las slides y el caption en el formato de carousel-shared.ts. Dos tipos:
+//   - la historia de un proyecto, desde una perspectiva (PERSPECTIVES);
+//   - un tema libre con una plantilla de contenido (FORMATS), ilustrado con un
+//     proyecto o como contenido general del estudio.
+// Sólo servidor (usa ANTHROPIC_API_KEY).
 import Anthropic from "@anthropic-ai/sdk";
 import { projects as cases } from "@/data/projects";
+import { SITE } from "@/data/site";
 import {
   cleanSpec,
+  formatLabel,
   perspectiveLabel,
   type CarouselSpec,
+  type FormatId,
   type MediaOption,
   type PerspectiveId,
 } from "./carousel-shared";
+
+/** El sitio del estudio sin protocolo ni www, para el caption («se7en.com.ar»). */
+const SITE_HOST = new URL(SITE.url).hostname.replace(/^www\./, "");
 
 const MODEL = "claude-opus-5-5";
 /** Lo que se le muestra a la IA del material del proyecto (el enum del esquema crece con esto). */
@@ -169,6 +178,15 @@ function schema(media: MediaOption[]) {
               ["person", "items"],
             ),
             kind("resumen", { items }, ["items"]),
+            kind(
+              "comparacion",
+              {
+                left: { type: "object", properties: { label: text, items: { type: "array", items: text } }, required: ["label", "items"], additionalProperties: false },
+                right: { type: "object", properties: { label: text, items: { type: "array", items: text } }, required: ["label", "items"], additionalProperties: false },
+              },
+              ["left", "right"],
+            ),
+            kind("frase", {}, []),
             kind("cta", {}, []),
           ],
         },
@@ -197,19 +215,21 @@ Tipos de slide que podés usar:
 - "cifras": 2 a 4 cifras reales.
 - "cambios": lo que cambió para el cliente: 4 ítems. person: nombre y rol del dueño si el sitio lo dice; si no, vacíos.
 - "resumen": 4 a 5 ítems (título corto + detalle de una línea).
+- "comparacion": dos columnas enfrentadas, 2 a 5 ítems cortos cada una (menos de 45 caracteres). left = lo que se descarta (mito, antes, la opción floja), right = lo bueno (realidad, ahora, la opción recomendada). label de cada columna corto («Mito» / «Realidad», «Plantilla» / «A medida»). Ideal para mitos, comparativas y antes/después.
+- "frase": una sola idea dicha fuerte, en grande sobre el color de acento. title de 4 a 12 palabras, lead opcional con el porqué. eyebrow: el tipo de idea («Opinión», «Mito», «Dato»). Usala como gancho o para cortar el ritmo, como mucho dos por carrusel.
 - "cta": siempre la última. Título «¿Tu negocio necesita algo así?» con highlight «algo así?», eyebrow «2 cupos disponibles este mes», lead vacío.
 
 Reglas:
-- Entre 8 y 11 slides. La primera es "portada" y la última "cta".
+- Entre 8 y 11 slides; la última es "cta". En la historia de un proyecto la primera es "portada"; en un tema libre la primera puede ser "portada", "foto" o "frase", la que mejor enganche.
 - Fotos y videos: elegí sólo del material listado (el valor exacto de "ref"); nunca la misma dos veces. Preferí videos para "foto" cuando haya. Las slides son verticales (4:5): los videos y capturas de escritorio quedan recortados al centro, así que para "foto" preferí fotos reales, videos de celular y capturas de celular; lo de escritorio, sólo si no hay otra cosa. Si no hay material, no uses "foto".
 - Leé el sitio con web_fetch antes de escribir: la home y las páginas que vayas a mostrar. Sólo rutas que existan.
 - No inventes datos: nada de métricas, resultados, ventas, testimonios, plazos ni anécdotas que no estén en el sitio o en los datos del caso.
 - Títulos: cortos (idealmente menos de 30 caracteres), terminan en punto o signo de pregunta. highlight: un tramo literal del final del título.
 - Leads: una o dos oraciones, menos de 120 caracteres. Ítems: título de 2 a 4 palabras; texto de menos de 70 caracteres.
 - eyebrow vacío en objetivo, cifras, cambios y resumen.
-- client: el nombre corto del cliente.
-- title: un nombre interno para el carrusel con el proyecto y la perspectiva («Altum · Recorrido de usuario»).
-- caption: el texto del post de Instagram, coherente con la perspectiva. Primera línea gancho; el cuerpo en líneas cortas con ✔ o →; cierre «¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a se7enstudio.ar»; al final 6 a 8 hashtags en minúscula.`;
+- client: el nombre corto del cliente (en un tema libre sin proyecto, «Se7en»).
+- title: un nombre interno corto («Altum · Recorrido de usuario», «Mitos · Con Instagram me alcanza»).
+- caption: el texto del post de Instagram, coherente con la perspectiva. Primera línea gancho; el cuerpo en líneas cortas con ✔ o →; cierre «¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a ${SITE_HOST}»; al final 6 a 8 hashtags en minúscula.`;
 
 /** La consigna de cada perspectiva: el ángulo y el orden sugerido. */
 const BRIEF: Record<PerspectiveId, string> = {
@@ -221,6 +241,26 @@ const BRIEF: Record<PerspectiveId, string> = {
   tecnica: `Bajo el capó: la parte técnica en simple, para dueños de negocio curiosos y otros founders. Portada «Lo que no se ve de X.»; objetivo (qué tenía que aguantar la web); 2 o 3 "funcion" con lo técnico visible (velocidad, panel, integraciones, buscador, pagos, SEO); cifras sólo con datos reales del sitio o del caso; resumen con la tecnología usada (de los datos del caso); 1 "foto"; cta. Explicá cada término en criollo.`,
 };
 
+/**
+ * La estructura de cada plantilla de tema libre. Son los formatos que mejor
+ * funcionan en las cuentas de estudios de diseño y desarrollo: contenido que se
+ * guarda (checklists, guías, errores) y que destraba la decisión de compra
+ * (mitos, comparativas, precio, proceso).
+ */
+const FORMAT_BRIEF: Record<FormatId, string> = {
+  errores: `Errores comunes. Gancho con el costo del error («Tu web te está costando clientes.»); 4 a 6 slides, una por error: "foto" o "funcion" mostrando cómo se hace bien (si hay material o un sitio que lo muestre), o "pasos"/"resumen" con el error y el arreglo; un "resumen" checklist para guardar; cta. Cada error: qué es, por qué cuesta clientes y cómo se arregla, sin tecnicismos.`,
+  mitos: `Mito vs realidad. Gancho "frase" con el mito más común entre comillas; 3 o 4 mitos: cada uno con una "comparacion" (left «Mito», right «Realidad») o una "frase" seguida de la explicación; un ejemplo real del portfolio ("funcion" o "foto") que lo demuestre; cta.`,
+  comparativa: `Comparativa A vs B. Portada o "frase" planteando la duda («¿Plantilla o a medida?»); 2 o 3 "comparacion" por criterio (costo, control, velocidad, crecimiento…); "pasos" con cuándo conviene cada una (honesto: hay casos donde la otra opción sirve); un ejemplo real; cta.`,
+  checklist: `Checklist para guardar. Gancho con la promesa («Revisá esto antes de lanzar.»); 2 o 3 "resumen" de 4 a 5 ítems cada uno, agrupados por tema (contenido, Google, velocidad, contacto…); una "foto" o "funcion" de ejemplo; cta con «Guardalo para cuando lo necesites» en el lead del cierre si cabe.`,
+  senales: `Señales de que hace falta una web nueva o un sistema propio. Gancho («¿Tu web juega para vos o en contra?»); 4 a 6 señales, una por slide (alterná "frase", "foto" y "pasos"); un "resumen"; cta.`,
+  precio: `Cuánto cuesta (transparencia). Gancho con la pregunta; "pasos" o "resumen" con de qué depende el precio (alcance, diseño propio, funciones, contenido, mantenimiento); "comparacion" barato vs bien hecho (costos ocultos); si ${SITE_HOST}/pricing publica precios o rangos, usalos tal cual; si no, nada de números; cta.`,
+  guia: `Guía paso a paso. Portada con el resultado («Así aparecés en Google Maps.»); 4 a 6 "pasos" o slides de un paso cada una, concretos y accionables; una slide de errores típicos ("comparacion" o "frase"); cta ofreciendo hacerlo por ellos.`,
+  proceso: `Cómo trabajamos en Se7en, de la primera charla al lanzamiento. Gancho; "pasos" con las etapas reales (las que cuenta ${SITE_HOST}); "foto"/"funcion" de proyectos del portfolio en cada etapa; qué tiene que tener listo el cliente; cta.`,
+  opinion: `Opinión del estudio. Abrí con una "frase" fuerte; 3 o 4 argumentos (alternando "frase", "foto" con un ejemplo del portfolio y "comparacion"); la conclusión práctica; cta. Postura clara sin bajar a nadie.`,
+  faq: `Preguntas frecuentes. Gancho («Lo que todos nos preguntan.»); 4 a 6 preguntas, una por slide: la pregunta de título y la respuesta en el lead o en "pasos"/"resumen" si es larga; respuestas reales del sitio del estudio, nada inventado; cta.`,
+  oferta: `Lanzamiento u oferta. Los datos de la oferta (precio, plazo, cupos, condiciones) salen SÓLO del tema que escribió el usuario; si faltan, no los inventes. Gancho con la novedad; qué incluye ("resumen"); para quién es ("pasos" o "comparacion"); un ejemplo real del portfolio; cta con la urgencia que diga el tema.`,
+};
+
 export type DraftInput = {
   slug: string;
   name: string;
@@ -229,6 +269,11 @@ export type DraftInput = {
   category: string;
   perspective: PerspectiveId;
   media: MediaOption[];
+  /** Tema libre: la plantilla y el tema. Sin esto es la historia del proyecto. */
+  format?: FormatId | null;
+  topic?: string;
+  /** Tema libre sin proyecto: contenido general del estudio (p.url es el sitio de Se7en). */
+  studio?: boolean;
 };
 
 function caseFacts(slug: string): string {
@@ -269,7 +314,22 @@ export async function draftCarousel(
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     {
       role: "user",
-      content: `Armá el carrusel de «${p.name}» (${p.category}).
+      content: p.format
+        ? `Armá un carrusel de tema libre para la cuenta de Se7en Studio.
+Tema: ${p.topic || formatLabel(p.format)}
+Plantilla: ${formatLabel(p.format)}. ${FORMAT_BRIEF[p.format]}
+${
+  p.studio
+    ? `Es contenido general del estudio. Sitio de Se7en: ${p.url} (leé la home, /work, /services y lo que sirva al tema; las slides "portada"/"funcion" muestran páginas de este sitio). El material son proyectos reales del portfolio: usalos como ejemplos con su nombre.
+Sobre Se7en: ${SITE.description}`
+    : `Ilustralo con el proyecto «${p.name}» (${p.category}), sitio ${p.url}: los ejemplos, las "funcion" y las fotos salen de ahí.
+Lo que ya sabemos del proyecto:
+${caseFacts(p.slug)}`
+}
+
+Material para las slides:
+${catalog}`
+        : `Armá el carrusel de «${p.name}» (${p.category}).
 Perspectiva: ${perspectiveLabel(p.perspective)}. ${BRIEF[p.perspective]}
 Sitio: ${p.url}
 
@@ -345,6 +405,8 @@ ${catalog}`,
     );
     const spec = cleanSpec({
       perspective: p.perspective,
+      format: p.format ?? null,
+      topic: p.topic ?? "",
       client: raw.client || p.name,
       accent: p.accent,
       url: p.url,
@@ -353,7 +415,7 @@ ${catalog}`,
     });
     return {
       title: String(
-        raw.title || `${p.name} · ${perspectiveLabel(p.perspective)}`,
+        raw.title || (p.format ? `${formatLabel(p.format)} · ${p.topic}` : `${p.name} · ${perspectiveLabel(p.perspective)}`),
       ).slice(0, 120),
       spec,
     };
