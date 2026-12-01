@@ -91,6 +91,26 @@ const Frame = memo(function Frame({
   );
 });
 
+/**
+ * Lo que la plantilla tuvo que achicar de más en cada slide (títulos o
+ * contenido que no entran). Cada iframe lo manda al terminar de dibujar.
+ */
+export function usePreviewAvisos(count: number): Record<number, string[]> {
+  const [avisos, setAvisos] = useState<Record<number, string[]>>({});
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const d = e.data as { type?: unknown; index?: unknown; avisos?: unknown };
+      if (d?.type !== "carrusel-avisos" || typeof d.index !== "number" || !Array.isArray(d.avisos)) return;
+      const list = d.avisos.filter((a): a is string => typeof a === "string").slice(0, 5);
+      setAvisos((prev) => ({ ...prev, [d.index as number]: list }));
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  // Las de slides que ya no existen (se borraron) no cuentan.
+  return Object.fromEntries(Object.entries(avisos).filter(([i]) => Number(i) < count));
+}
+
 export function useSlideDocs(
   template: string | null,
   spec: CarouselSpec,

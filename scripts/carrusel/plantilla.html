@@ -365,10 +365,15 @@ body.m-full .screen{display:none}
     return im.decode().catch(() => {});
   }));
 
+  /** Lo que se tuvo que achicar de más: la vista previa del panel lo avisa (los textos son largos para la slide). */
+  const avisos = [];
+
   /** Achica una línea hasta que entre a lo ancho. */
   for (const el of document.querySelectorAll("[data-fit-line]")) {
-    let size = parseFloat(getComputedStyle(el).fontSize);
+    const start = parseFloat(getComputedStyle(el).fontSize);
+    let size = start;
     while (el.scrollWidth > el.clientWidth + 1 && size > 28) el.style.fontSize = (size -= 4) + "px";
+    if (size < start * 0.6) avisos.push(`«${el.textContent.trim()}» es largo y quedó chico: acortalo.`);
   }
   /** Títulos: del tamaño máximo para abajo, hasta que ocupen como mucho 3 líneas y no se pasen de ancho. */
   for (const el of document.querySelectorAll("h1[data-fit]")) {
@@ -377,6 +382,8 @@ body.m-full .screen{display:none}
     el.style.fontSize = size + "px";
     const fits = () => el.scrollHeight <= size * 0.92 * maxLines + 8 && el.scrollWidth <= el.clientWidth + 1;
     while (!fits() && size > 56) el.style.fontSize = (size -= 4) + "px";
+    if (!fits()) avisos.push("El título no entra ni con la letra más chica: acortalo.");
+    else if (size < (Number(el.dataset.max) || 124) * 0.55) avisos.push("El título quedó con letra chica porque es largo: acortarlo le da más fuerza.");
     for (const sp of el.querySelectorAll(".serif")) sp.style.fontSize = Math.round(size * 1.18) + "px";
   }
   /** Lo que va debajo del encabezado arranca donde termina el encabezado. */
@@ -387,8 +394,15 @@ body.m-full .screen{display:none}
     below.style.top = Math.max(end + 50, k === "funcion" ? 575 : 0) + "px";
     // Si se pasa del pie, se achica todo el bloque.
     const limit = 1200 - below.offsetTop;
-    if (below.scrollHeight > limit) below.style.transform = `scale(${Math.max(0.6, limit / below.scrollHeight)})`, below.style.transformOrigin = "top left";
+    if (below.scrollHeight > limit) {
+      const scale = Math.max(0.6, limit / below.scrollHeight);
+      below.style.transform = `scale(${scale})`, below.style.transformOrigin = "top left";
+      if (scale < 0.85) avisos.push("Hay mucho contenido debajo del título y se achicó: sacá un ítem o acortá textos.");
+    }
   }
+  window.__AVISOS__ = avisos;
+  // En el panel, la slide le cuenta al editor qué revisar (el iframe no tiene otro canal).
+  if (mode === "preview") parent.postMessage({ type: "carrusel-avisos", index, avisos }, "*");
   window.__LISTO__ = true;
 })().catch((e) => { window.__ERROR__ = String(e && e.message || e); });
 </script>

@@ -10,6 +10,7 @@ import {
   isVideo,
   isVideoRef,
   planSchedule,
+  REEL,
   type MediaOption,
   slideFileName,
   type Carousel,
@@ -255,6 +256,9 @@ export async function saveRender(
       mime: MIME[name.split(".").pop() ?? ""] ?? "application/octet-stream",
     });
   }
+  // El reel es opcional (si falló al armarse, el carrusel sale igual) y va al final.
+  const reel = byName.get(REEL);
+  if (reel?.path.startsWith(`${folder(id)}/`)) files.push({ path: reel.path, name: REEL, size: Math.max(0, Math.round(reel.size)), mime: "video/mp4" });
   const now = new Date().toISOString();
   const { error } = await client()
     .from("carousels")
@@ -404,7 +408,9 @@ export async function toContentPost(
 ): Promise<{ postId: string; title: string }> {
   const row = await getRow(id);
   if (!row) throw new Error("Ese carrusel no existe.");
-  if (row.status !== "listo" || !row.files.length)
+  const slides = row.files.filter((f) => f.name !== REEL);
+  const reel = row.files.find((f) => f.name === REEL);
+  if (row.status !== "listo" || !slides.length)
     throw new Error("Primero hay que generar el carrusel.");
   const spec = cleanSpec(row.spec);
   const videos = spec.slides
@@ -418,8 +424,9 @@ export async function toContentPost(
       post_date: postDate,
       kind: "carrusel",
       title: row.title,
-      steps: `Subí los ${row.files.length} archivos en orden (01, 02, …) como un solo carrusel.`,
+      steps: `Subí los ${slides.length} archivos en orden (01, 02, …) como un solo carrusel.`,
       tips: [
+        ...(reel ? ["Hay un reel del mismo carrusel (reel.mp4) en /admin/carruseles: subilo otro día como reel, con música de Instagram."] : []),
         ...(videos.length
           ? [
               `${videos.join(", ")} son videos: Instagram los acepta mezclados con las imágenes.`,
@@ -428,7 +435,7 @@ export async function toContentPost(
         "Si Instagram recorta, elegí el formato 4:5 (1080×1350) al subir.",
       ],
       caption: spec.caption,
-      files: row.files,
+      files: slides,
     });
   if (error)
     failMissing("Falta correr supabase/content.sql en Supabase.")(error);

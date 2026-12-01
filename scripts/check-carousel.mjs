@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -114,5 +114,43 @@ assert.equal(cmp.right.label, "A medida");
 assert.throws(() => cleanSlide({ kind: "comparacion", ...base, title: "x", left: { label: "a", items: ["1"] }, right: { label: "b", items: ["1", "2"] } }, 4), /slide 4 \(comparación\).*izquierda/);
 assert.equal(isVideo(cmp), false);
 assert.equal(slideFileName(cleanSlide({ kind: "frase", ...base, title: "Tu web no es un folleto." }, 1), 0), "01.png");
+
+// Control de calidad: el ejemplo de Altum está limpio salvo el caption corto, que no es un aviso.
+assert.deepEqual(lintSpec(clean).filter((a) => a.slide !== null), []);
+const sucio = cleanSpec({
+  ...example,
+  caption: "",
+  slides: [
+    { kind: "foto", ...base, title: "Un título bastante más largo de lo que se lee cómodo en el celular.", media: "/a.jpg" },
+    { kind: "foto", ...base, title: "Otra.", media: "/a.jpg" },
+    { kind: "foto", ...base, title: "Sin foto." },
+    { kind: "frase", ...base, title: "No termina en cierre." },
+  ],
+});
+const avisos = lintSpec(sucio);
+assert.ok(avisos.some((a) => a.slide === 0 && /Título largo/.test(a.text)));
+assert.ok(avisos.some((a) => a.slide === 1 && /misma foto .* slide 01/.test(a.text)));
+assert.ok(avisos.some((a) => a.slide === 2 && /no tiene foto/.test(a.text)));
+assert.ok(avisos.some((a) => a.slide === 3 && /cierre/.test(a.text)));
+assert.ok(avisos.some((a) => a.slide === null && /Falta el caption/.test(a.text)));
+
+// Piloto: la plantilla menos usada, la primera idea no hecha (sin importar mayúsculas ni comillas).
+assert.deepEqual(nextStudioIdea([]), { format: "errores", topic: FORMATS[0].ideas[0] });
+const hechos = [{ format: "errores", topic: "5 ERRORES que hacen que tu web no venda" }];
+assert.deepEqual(nextStudioIdea(hechos), { format: "mitos", topic: FORMATS[1].ideas[0] });
+const todos = FORMATS.flatMap((f) => f.ideas.map((topic) => ({ format: f.id, topic })));
+assert.equal(nextStudioIdea(todos), null);
+const casi = todos.filter((t) => t.topic !== FORMATS[2].ideas[1]);
+assert.deepEqual(nextStudioIdea(casi), { format: "comparativa", topic: FORMATS[2].ideas[1] });
+
+// Piloto: alterna caso y tema libre; si se acaba uno, completa con el otro.
+const mezcla = pilotPlan(["a"], [{ project_slug: "a", spec: { perspective: "caso" } }], 2);
+assert.deepEqual(mezcla, [{ slug: "a", perspective: "cliente" }, { format: "errores", topic: FORMATS[0].ideas[0] }]);
+const sinCasos = ["caso", "cliente", "usuario", "diseno", "proceso", "tecnica"].map((perspective) => ({ project_slug: "a", spec: { perspective } }));
+const soloTemas = pilotPlan(["a"], sinCasos, 2);
+assert.equal(soloTemas.length, 2);
+assert.ok(soloTemas.every((j) => "format" in j));
+assert.notEqual(soloTemas[0].topic, soloTemas[1].topic);
+assert.deepEqual(pilotPlan([], todos.map((t) => ({ project_slug: "se7en", spec: t })), 2), []);
 
 console.log("check-carousel: ok");

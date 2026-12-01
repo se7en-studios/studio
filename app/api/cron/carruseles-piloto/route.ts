@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { createDraft, pilotOn } from "@/lib/admin/carousel-draft";
-import { missingPerspectives } from "@/lib/admin/carousel-shared";
+import { pilotPlan } from "@/lib/admin/carousel-shared";
 import { listCarousels, scheduleAllReady } from "@/lib/admin/carousels";
 import { authorizeCron } from "@/lib/admin/cron";
 import { caseProjects, listProjects } from "@/lib/admin/panel";
 
 // Piloto automático de los carruseles (vercel.json: una vez por día). Apagado
 // salvo que CARRUSELES_PILOTO=1, porque gasta API de Claude. Cada corrida:
-//   1. arma con la IA hasta PER_RUN perspectivas que falten y las manda a generar;
+//   1. arma con la IA PER_RUN carruseles, alternando una perspectiva de proyecto que
+//      falte y un tema libre del estudio (pilotPlan), y los manda a generar;
 //   2. agenda en Contenido los que ya están listos, uno cada 2 días desde mañana.
 // Lo que generen hoy lo agenda la corrida de mañana.
 export const dynamic = "force-dynamic";
@@ -26,13 +27,11 @@ export async function GET(request: Request) {
     (p) => p.url,
   );
   const existing = await listCarousels();
-  const todo = missingPerspectives(
+  const todo = pilotPlan(
     projects.map((p) => p.slug),
-    existing.filter((c) => !c.spec.format).map((c) => ({
-      project_slug: c.project_slug,
-      perspective: c.spec.perspective,
-    })),
-  ).slice(0, PER_RUN);
+    existing,
+    PER_RUN,
+  );
 
   // En paralelo: cada uno tarda 1-2 minutos leyendo el sitio y la función corta a los 5.
   const drafted = await Promise.allSettled(

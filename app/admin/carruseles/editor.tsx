@@ -27,6 +27,8 @@ import {
   isVideo,
   isVideoRef,
   captionStats,
+  lintSpec,
+  REEL,
   carouselLabel,
   type Carousel,
   type MediaOption,
@@ -57,7 +59,7 @@ import {
   sendToContent,
 } from "./actions";
 import { IgPreview } from "./ig-preview";
-import { PreviewLarge, PreviewStrip, useSlideDocs } from "./live-preview";
+import { PreviewLarge, PreviewStrip, usePreviewAvisos, useSlideDocs } from "./live-preview";
 import { StatusDot } from "./status";
 
 type Props = {
@@ -180,6 +182,18 @@ export function Editor({
         ? `${window.location.origin}${ref}`
         : ref;
   const docs = useSlideDocs(template, spec, resolve);
+  // El reel sale con los archivos pero no es una slide del carrusel.
+  const slideFiles = carousel.files.filter((f) => f.name !== REEL);
+  const reel = carousel.files.find((f) => f.name === REEL && f.url);
+  // Control de calidad: lo que avisa el texto (lintSpec) más lo que la vista previa midió al dibujar.
+  const measured = usePreviewAvisos(spec.slides.length);
+  const review = useMemo(
+    () => [
+      ...lintSpec(spec),
+      ...Object.entries(measured).flatMap(([i, list]) => list.map((text) => ({ slide: Number(i), text }))),
+    ].sort((a, b) => (a.slide ?? -1) - (b.slide ?? -1)),
+    [spec, measured],
+  );
   const stats = captionStats(spec.caption);
   const pick = (i: number) => {
     setOpen(i);
@@ -413,6 +427,23 @@ export function Editor({
             </div>
           </Card>
 
+          <Card title="Para revisar" count={review.length}>
+            {review.length === 0 ? (
+              <p className="px-4 py-3 text-[13px] text-emerald-300">Todo en orden: textos de buen largo, fotos completas y el cierre al final.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line)]">
+                {review.map((a, k) => (
+                  <li key={k}>
+                    <button type="button" onClick={() => a.slide !== null && pick(a.slide)} className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-white/[0.03]">
+                      <span className="mt-0.5 w-16 shrink-0 font-mono text-[11px] text-amber-300">{a.slide === null ? "General" : `Slide ${String(a.slide + 1).padStart(2, "0")}`}</span>
+                      <span className="text-muted">{a.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
           {docs.length > 0 && (
             <div>
               <p className={cn(label, "mb-2")}>
@@ -522,7 +553,21 @@ export function Editor({
                   verlos.
                 </p>
               )}
-              <IgPreview files={carousel.files} caption={spec.caption} />
+              <IgPreview files={slideFiles} caption={spec.caption} />
+              {reel && (
+                <Card title="Reel">
+                  <div className="flex gap-4 p-4">
+                    <video src={reel.url ?? undefined} muted loop playsInline controls preload="metadata" className="h-56 shrink-0 rounded-lg bg-black" style={{ aspectRatio: "9 / 16" }} />
+                    <div className="space-y-2 text-[13px] text-muted">
+                      <p>El mismo carrusel en video vertical, para subirlo como reel otro día: los reels llegan a gente que todavía no te sigue.</p>
+                      <p>Sale sin audio: elegí la música en Instagram al subirlo.</p>
+                      <a href={reel.url ?? undefined} download={REEL} target="_blank" rel="noreferrer" className={btnSecondary}>
+                        <Download size={13} /> Bajar reel
+                      </a>
+                    </div>
+                  </div>
+                </Card>
+              )}
               <Card title="Archivos" count={carousel.files.length}>
                 <ul className="grid grid-cols-4 gap-2 p-3">
                   {carousel.files.map((f) => (
