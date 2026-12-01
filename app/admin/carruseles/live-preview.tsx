@@ -7,7 +7,7 @@
 // cambia lo que muestra.
 import { memo, useEffect, useMemo, useState } from "react";
 import type { CarouselSpec } from "@/lib/admin/carousel-shared";
-import { perspectiveLabel } from "@/lib/admin/carousel-shared";
+import { carouselLabel } from "@/lib/admin/carousel-shared";
 import { cn } from "../kit";
 
 const W = 1080;
@@ -42,7 +42,7 @@ function slideDoc(
     index,
     mode: "preview",
     mark,
-    label: perspectiveLabel(spec.perspective),
+    label: carouselLabel(spec),
   }).replace(/</g, "\\u003c");
   return template.replace(
     "<head>",

@@ -289,6 +289,30 @@ export async function saveRender(
  * capturas, galería, recorridos) y los subidos a sus carpetas del panel. Es lo
  * que la IA elige para las slides de foto/video y lo que el editor ofrece.
  */
+/**
+ * El material para los carruseles de tema libre del estudio: de cada caso del
+ * portfolio, lo que mejor queda en vertical (celular, galería) y la portada.
+ */
+export function studioMedia(): MediaOption[] {
+  const out: MediaOption[] = [];
+  const add = (ref: string | undefined, label: string) =>
+    ref &&
+    out.push({
+      ref,
+      type: isVideoRef(ref) ? "video" : "image",
+      label,
+      url: ref,
+    });
+  for (const c of cases) {
+    add(c.screenVideos?.mobile?.mp4, `${c.name}: video del sitio en celular`);
+    add(c.screens?.mobile, `${c.name}: captura del sitio en celular`);
+    add(c.image, `${c.name}: captura del sitio en escritorio`);
+    const shot = c.gallery?.shots.find((s) => s.kind === "mobile");
+    add(shot?.src, `${c.name}: ${shot?.alt ?? "galería"}`);
+  }
+  return out;
+}
+
 export async function projectMedia(slug: string): Promise<MediaOption[]> {
   const out: MediaOption[] = [];
   const add = (ref: string | undefined, label: string) =>

@@ -100,6 +100,35 @@ export const isPerspective = (v: unknown): v is PerspectiveId =>
 export const perspectiveLabel = (v: unknown) =>
   PERSPECTIVES.find((p) => p.id === v)?.label ?? PERSPECTIVES[0].label;
 
+/**
+ * Plantillas de contenido para carruseles de tema libre (no la historia de un
+ * proyecto): los formatos que más se guardan y comparten en las cuentas de
+ * estudios de diseño y desarrollo. Cada uno trae ideas de tema para arrancar;
+ * la estructura de slides de cada uno está en carousel-ai.ts.
+ */
+export const FORMATS = [
+  { id: "errores", label: "Errores comunes", hint: "Errores que le hacen perder clientes a un negocio con su web.", ideas: ["5 errores que hacen que tu web no venda", "Por qué entran a tu web y se van", "Los errores más comunes en la web de un restaurante"] },
+  { id: "mitos", label: "Mito vs realidad", hint: "Creencias que frenan a los dueños de negocio, desarmadas una por una.", ideas: ["«Con Instagram me alcanza»", "«Una web a medida es carísima»", "«Una vez publicada, la web ya está»"] },
+  { id: "comparativa", label: "Comparativa", hint: "Dos opciones lado a lado para decidir con criterio.", ideas: ["Web a medida vs plantilla", "Tienda propia vs marketplace", "Pedidos por WhatsApp vs apps de delivery"] },
+  { id: "checklist", label: "Checklist", hint: "Una lista para chequear y guardar.", ideas: ["Checklist antes de lanzar tu web", "¿Tu web está lista para Google?", "Lo que tiene que tener la web de un profesional"] },
+  { id: "senales", label: "Señales", hint: "Indicios de que el negocio necesita una web nueva o un sistema propio.", ideas: ["5 señales de que tu web te está costando clientes", "Cuándo conviene rediseñar tu web", "Tu negocio ya necesita un sistema propio si…"] },
+  { id: "precio", label: "Cuánto cuesta", hint: "Transparencia: de qué depende el precio y qué incluye.", ideas: ["¿Cuánto cuesta una web en Argentina?", "Qué pagás cuando pagás una web", "Los costos que nadie te cuenta"] },
+  { id: "guia", label: "Guía paso a paso", hint: "Cómo hacer algo concreto, en pasos.", ideas: ["Cómo preparar el contenido para tu web", "Cómo elegir tu dominio", "Cómo aparecer en Google Maps"] },
+  { id: "proceso", label: "Cómo trabajamos", hint: "El método de Se7en, de la primera charla al lanzamiento.", ideas: ["De la idea al lanzamiento", "Qué pasa después de que nos escribís", "Por qué arrancamos por la marca"] },
+  { id: "opinion", label: "Opinión", hint: "Una postura del estudio, fuerte y bien argumentada.", ideas: ["Tu web no es un folleto", "El diseño no es decoración", "Una web lenta es una web cerrada"] },
+  { id: "faq", label: "Preguntas frecuentes", hint: "Lo que siempre nos preguntan, respondido corto.", ideas: ["¿Cuánto tarda una web?", "¿La puedo editar yo después?", "¿Qué necesito tener para arrancar?"] },
+  { id: "oferta", label: "Lanzamiento / oferta", hint: "Un servicio nuevo, una promo o los cupos del mes (los datos los escribís vos en el tema).", ideas: ["Abrimos 2 cupos este mes", "Nuevo servicio: mantenimiento mensual", "Auditoría gratis de tu web"] },
+] as const;
+export type FormatId = (typeof FORMATS)[number]["id"];
+export const isFormat = (v: unknown): v is FormatId => FORMATS.some((f) => f.id === v);
+export const formatLabel = (v: unknown) => FORMATS.find((f) => f.id === v)?.label ?? "";
+
+/** Slug de los carruseles que no son de un proyecto: contenido general del estudio. */
+export const STUDIO_SLUG = "se7en";
+
+/** Lo que dice arriba de la portada: el formato (tema libre) o la perspectiva. */
+export const carouselLabel = (spec: { format?: unknown; perspective?: unknown }) => (isFormat(spec.format) ? formatLabel(spec.format) : perspectiveLabel(spec.perspective));
+
 export type Item = { title: string; text: string };
 
 /** Lo que va al costado del dispositivo en una slide de función. */
@@ -146,6 +175,10 @@ export type Slide =
       items: Item[];
     } & Base)
   | ({ kind: "resumen"; items: Item[] } & Base)
+  /** Dos columnas enfrentadas: mito/realidad, antes/después, A vs B. La derecha es «la buena». */
+  | ({ kind: "comparacion"; left: { label: string; items: string[] }; right: { label: string; items: string[] } } & Base)
+  /** Una frase grande sobre el color de acento (opinión, mito, gancho). */
+  | ({ kind: "frase" } & Base)
   | ({ kind: "cta" } & Base);
 
 export type SlideKind = Slide["kind"];
@@ -160,6 +193,8 @@ export const KIND_LABEL: Record<SlideKind, string> = {
   cifras: "Cifras",
   cambios: "Lo que cambió",
   resumen: "Resumen",
+  comparacion: "Comparación",
+  frase: "Frase",
   cta: "Cierre",
 };
 
@@ -173,6 +208,9 @@ export const isVideo = (s: Slide) =>
 export type CarouselSpec = {
   /** Desde qué lado se cuenta (PERSPECTIVES). */
   perspective: PerspectiveId;
+  /** Tema libre: el formato de contenido (FORMATS) y el tema. Sin formato es la historia de un proyecto. */
+  format: FormatId | null;
+  topic: string;
   /** Nombre corto del cliente para la etiqueta de arriba («Caso Altum»). */
   client: string;
   /** Color de acento (hex) del proyecto. */
@@ -410,6 +448,17 @@ export function cleanSlide(input: unknown, n: number): Slide {
         items: cleanItems(o.items, 3, 6, `La slide ${n} (resumen)`),
         ...base,
       };
+    case "comparacion": {
+      const side = (v: unknown, what: string) => {
+        const o2 = obj(v);
+        const items = arr(o2.items).map((x) => str(x, 90)).filter(Boolean).slice(0, 5);
+        if (items.length < 2) throw new Error(`La slide ${n} (comparación) necesita al menos 2 ítems ${what}.`);
+        return { label: str(o2.label, 30), items };
+      };
+      return { kind: "comparacion", left: side(o.left, "a la izquierda"), right: side(o.right, "a la derecha"), ...base };
+    }
+    case "frase":
+      return { kind: "frase", ...base };
     case "cta":
       return { kind: "cta", ...base };
     default:
@@ -430,6 +479,8 @@ export function cleanSpec(input: unknown): CarouselSpec {
     throw new Error("Falta la URL del sitio del proyecto.");
   return {
     perspective: isPerspective(o.perspective) ? o.perspective : "caso",
+    format: isFormat(o.format) ? o.format : null,
+    topic: str(o.topic, 300),
     client: str(o.client, 40) || "Caso",
     accent: hex(o.accent, "#c9a36a"),
     url: url.replace(/\/+$/, ""),
@@ -520,6 +571,8 @@ export function blankSpec(p: {
   });
   return {
     perspective: "caso",
+    format: null,
+    topic: "",
     client: p.name,
     accent: hex(p.accent, "#c9a36a"),
     url: p.url.replace(/\/+$/, ""),

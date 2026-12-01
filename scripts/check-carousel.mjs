@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -96,5 +96,23 @@ assert.deepEqual(falta[4], { slug: "b", perspective: "caso" });
 // Caption: caracteres con emojis contados como uno, hashtags sólo los de verdad.
 assert.deepEqual(captionStats("Hola 📍 Río Negro\n#diseño #web_ar #2026 precio#no"), { chars: 48, hashtags: 3 });
 assert.deepEqual(captionStats(""), { chars: 0, hashtags: 0 });
+
+// Tema libre: plantilla válida o null, el tema recortado, y la etiqueta de la portada.
+const libre = cleanSpec({ ...example, format: "mitos", topic: "  «Con Instagram me alcanza»  " });
+assert.equal(libre.format, "mitos");
+assert.equal(libre.topic, "«Con Instagram me alcanza»");
+assert.equal(carouselLabel(libre), "Mito vs realidad");
+assert.equal(cleanSpec({ ...example, format: "inventado" }).format, null);
+assert.equal(carouselLabel(clean), "Caso de estudio");
+assert.equal(new Set(FORMATS.map((f) => f.id)).size, FORMATS.length);
+assert.ok(FORMATS.every((f) => f.ideas.length >= 3 && f.hint));
+
+// Comparación: 2 a 5 ítems por columna, recortados; frase: sólo textos.
+const cmp = cleanSlide({ kind: "comparacion", ...base, title: "¿Plantilla o a medida?", left: { label: "Plantilla", items: ["a", "", "b", "c", "d", "e", "f"] }, right: { label: "A medida", items: ["x", "y"] } }, 3);
+assert.deepEqual(cmp.left.items, ["a", "b", "c", "d", "e"]);
+assert.equal(cmp.right.label, "A medida");
+assert.throws(() => cleanSlide({ kind: "comparacion", ...base, title: "x", left: { label: "a", items: ["1"] }, right: { label: "b", items: ["1", "2"] } }, 4), /slide 4 \(comparación\).*izquierda/);
+assert.equal(isVideo(cmp), false);
+assert.equal(slideFileName(cleanSlide({ kind: "frase", ...base, title: "Tu web no es un folleto." }, 1), 0), "01.png");
 
 console.log("check-carousel: ok");

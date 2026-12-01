@@ -25,7 +25,7 @@ body{font-family:'Archivo',sans-serif;color:var(--text);-webkit-font-smoothing:a
 .grid::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:90px 90px}
 .abs{position:absolute}
 .top{position:absolute;top:76px;left:80px;right:80px;display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:21px;letter-spacing:.3em;color:#9b9893;text-transform:uppercase;z-index:5}
-.top .l::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--orange);margin-right:24px;vertical-align:3px}
+.top .l::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--dot,var(--orange));margin-right:24px;vertical-align:3px}
 .top.alt{color:var(--accent)} .top.alt .l::before{background:var(--accent)}
 .foot{position:absolute;bottom:56px;left:80px;right:80px;display:flex;justify-content:space-between;align-items:center;z-index:5}
 .brand{display:flex;align-items:center}
@@ -107,7 +107,8 @@ body.m-full .screen{display:none}
   const num = String(index + 1).padStart(2, "0") + " / " + String(total).padStart(2, "0");
   const markImg = `<img src="${mark}" alt="">`;
   const brandFull = `<div class="brand">${markImg}<span>SE7EN</span></div>`;
-  const top = (label, alt) => `<div class="top${alt ? " alt" : ""}"><span class="l">${esc(label)}</span><span>Caso ${esc(spec.client)}</span></div>`;
+  const tag = spec.format ? "Se7en Studio" : `Caso ${esc(spec.client)}`;
+  const top = (label, alt) => `<div class="top${alt ? " alt" : ""}"><span class="l">${esc(label)}</span><span>${tag}</span></div>`;
   const foot = (left = brandFull, pg = true, color = "") => `<div class="foot">${left}${pg ? `<span class="pg" style="${color}">${num}</span>` : "<span></span>"}</div>`;
   const header = (top0 = 165) => `
     <div class="abs" style="left:80px;right:80px;top:${top0}px" data-header>
@@ -297,7 +298,7 @@ body.m-full .screen{display:none}
 
   else if (k === "resumen") {
     html = `<section class="slide" style="background:var(--cream)">
-      <div class="top" style="color:#6d6a66"><span class="l">Resumen</span><span>Caso ${esc(spec.client)}</span></div>
+      <div class="top" style="color:#6d6a66"><span class="l">Resumen</span><span>${tag}</span></div>
       <div class="abs" style="left:80px;right:80px;top:180px" data-header>
         <h1 data-fit data-max="118" style="color:#111">${titled(s.title, s.highlight, "o")}</h1>
       </div>
@@ -305,6 +306,34 @@ body.m-full .screen{display:none}
         ${items(s.items, (it) => `<div class="row"><span class="tick">✓</span><div><h3>${esc(it.title)}</h3>${it.text ? `<p>${esc(it.text)}</p>` : ""}</div></div>`)}
       </div>
       ${foot(`<div class="brand">${markImg}</div>`, true, "color:#6d6a66")}
+    </section>`;
+  }
+
+  else if (k === "comparacion") {
+    // Dos columnas: la izquierda (lo que se descarta) apagada, la derecha (la buena) en el acento.
+    const col = (c, good) => `<div style="flex:1;min-width:0;display:flex;flex-direction:column;border-radius:30px;padding:40px 34px;${good ? "background:color-mix(in srgb,var(--accent) 12%,#161513);border:2px solid var(--accent)" : "background:#18181b;border:1px solid #2a2a2f"}">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:22px;letter-spacing:.24em;text-transform:uppercase;color:${good ? "var(--accent)" : "#8f8c86"}">${esc(c.label)}</div>
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:34px;padding-top:20px">${items(c.items, (it) => `<div style="display:flex;gap:16px;align-items:flex-start"><span style="flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;${good ? "background:var(--accent);color:#161513" : "background:#2a2a2f;color:#8f8c86"}">${good ? "✓" : "✕"}</span><span style="font-size:33px;line-height:1.22;letter-spacing:-.015em;${good ? "color:#F3F0E7;font-weight:600" : "color:#9d9891;text-decoration:line-through;text-decoration-color:rgba(157,152,145,.45)"}">${esc(it)}</span></div>`)}</div>
+      </div>`;
+    html = `<section class="slide grid">
+      <div class="glow" style="width:900px;height:900px;left:420px;top:520px"></div>
+      ${top(s.eyebrow || "Comparación")}
+      ${header()}
+      <div class="abs" style="left:80px;right:80px;bottom:165px;display:flex;gap:22px" data-below>${col(s.left, false)}${col(s.right, true)}</div>
+      ${foot()}
+    </section>`;
+  }
+
+  else if (k === "frase") {
+    // Una frase grande sobre el acento: la slide que corta el ritmo del carrusel.
+    html = `<section class="slide" style="background:var(--accent)">
+      <div class="top" style="color:rgba(22,21,19,.88)"><span class="l" style="--dot:#161513">${esc(s.eyebrow || "Opinión")}</span><span>${tag}</span></div>
+      <div class="abs" style="left:80px;top:150px;font-family:'Cormorant Garamond',serif;font-size:300px;line-height:1;color:rgba(22,21,19,.18)">“</div>
+      <div class="abs" style="left:80px;right:80px;top:330px" data-header>
+        <h1 data-fit data-max="138" data-lines="4" style="color:#161513">${titled(s.title, s.highlight, "serif")}</h1>
+        ${s.lead ? `<p class="lead" style="margin-top:40px;color:rgba(22,21,19,.78);font-weight:500">${esc(s.lead)}</p>` : ""}
+      </div>
+      ${foot(`<div class="brand"><img src="${mark}" alt="" style="filter:brightness(0)"><span style="color:#161513">SE7EN</span></div>`, true, "color:rgba(22,21,19,.8)")}
     </section>`;
   }
 
@@ -317,7 +346,7 @@ body.m-full .screen{display:none}
         <h1 data-fit data-max="130" style="margin-top:50px">${titled(s.title, s.highlight, "o")}</h1>
         <p style="font-size:36px;margin-top:60px;color:#ccc8c2;letter-spacing:-.02em">→ <b style="color:#fff">Escribinos por DM</b> o desde la web</p>
         <p style="font-size:36px;margin-top:24px;color:#ccc8c2;letter-spacing:-.02em">→ Te respondemos en <b style="color:#fff">24 h hábiles</b></p>
-        <div style="display:inline-block;margin-top:54px;border:2px solid var(--orange);border-radius:999px;padding:22px 38px;font-family:'IBM Plex Mono',monospace;font-size:34px;letter-spacing:.14em">se7enstudio.ar</div>
+        <div style="display:inline-block;margin-top:54px;border:2px solid var(--orange);border-radius:999px;padding:22px 38px;font-family:'IBM Plex Mono',monospace;font-size:34px;letter-spacing:.14em">se7en.com.ar</div>
       </div>
     </section>`;
   }

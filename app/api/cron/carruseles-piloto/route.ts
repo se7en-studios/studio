@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const existing = await listCarousels();
   const todo = missingPerspectives(
     projects.map((p) => p.slug),
-    existing.map((c) => ({
+    existing.filter((c) => !c.spec.format).map((c) => ({
       project_slug: c.project_slug,
       perspective: c.spec.perspective,
     })),
