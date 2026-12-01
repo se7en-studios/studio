@@ -6,7 +6,7 @@
 <!--
   Plantilla de los carruseles de Instagram de los casos (1080×1350, 4:5).
   La abre scripts/carrusel.mjs con Chrome. Recibe en window.__CARRUSEL__:
-    { spec, index, mode: "full" | "bg" | "top", mark }
+    { spec, index, mode: "full" | "bg" | "top", mark, label }  (label: la perspectiva, arriba de la portada)
   mode "full" dibuja una slide fija entera; las slides con video se dibujan en
   dos capas, "bg" (todo menos el marco del dispositivo) y "top" (sólo el marco,
   con fondo transparente), y ffmpeg pone el sitio haciendo scroll en el medio.
@@ -83,7 +83,7 @@ body.m-full .screen{display:none}
 <div id="root"></div>
 <script>
 (async () => {
-  const { spec, index, mode, mark } = window.__CARRUSEL__;
+  const { spec, index, mode, mark, label = "Caso de estudio" } = window.__CARRUSEL__;
   const s = spec.slides[index];
   const total = spec.slides.length;
   const accent = spec.accent || "#c9a36a";
@@ -121,14 +121,28 @@ body.m-full .screen{display:none}
     <div class="screen" data-screen style="left:${x + 8}px;top:${y + 50}px;width:${w - 16}px;height:${h - 58}px"></div>
     <div class="bframe fg" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">🔒 ${esc(host + (path === "/" ? "" : path))}</span></div></div>`;
   const items = (list, cls) => list.map((it, i) => cls(it, i)).join("");
+  const isVid = (v) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v || "");
+  const cssUrl = (v) => `url('${esc(v).replace(/'/g, "%27")}')`;
+  /** Una foto fija ocupando la caja. */
+  const photo = (src, box, pos) => `<div class="abs" style="${box};background:${cssUrl(src)} ${pos}/cover"></div>`;
+  /**
+   * Foto o video en la caja. El video no se dibuja acá: queda el hueco
+   * ([data-screen]) y scripts/carrusel.mjs pone el video ahí con ffmpeg.
+   * Sin nada, un degradé del color de acento.
+   */
+  const media = (src, box, pos) =>
+    !src ? `<div class="abs" style="${box};background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)"></div>`
+    : isVid(src) ? `<div class="screen" data-screen data-video style="${box};background:#111"></div>`
+    : photo(src, box, pos);
 
   let html = "";
   const k = s.kind;
 
   if (k === "portada") {
-    html = `<section class="slide grid">
+    html = `<section class="slide ${s.bg ? "" : "grid"}">
+      ${s.bg ? `${photo(s.bg, "inset:-40px;filter:blur(14px) saturate(1.15) brightness(.6)", "50% 40%")}<div class="abs" style="inset:0;background:linear-gradient(180deg,rgba(10,10,10,.9) 0%,rgba(10,10,10,.78) 40%,rgba(10,10,10,.4) 72%,rgba(10,10,10,.8) 100%)"></div>` : ""}
       <div class="glow" style="width:900px;height:900px;left:380px;top:560px"></div>
-      ${top("Caso de estudio")}
+      ${top(label)}
       <div class="abs" style="left:80px;top:170px;right:80px" data-header>
         ${s.eyebrow ? `<div class="eyebrow">${esc(s.eyebrow)}</div>` : ""}
         <h1 data-fit data-max="104" style="margin-top:26px">${titled(s.title, s.highlight)}</h1>
@@ -144,16 +158,33 @@ body.m-full .screen{display:none}
   }
 
   else if (k === "objetivo") {
-    const bg = s.image ? `background:url('${esc(s.image).replace(/'/g, "%27")}') 40% 50%/cover` :`background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)`;
+    // Todo lo que va encima de la foto/video está en .fg: con video, ffmpeg pone el video entre el fondo y esa capa.
     html = `<section class="slide" style="background:#161513">
-      <div class="abs" style="left:0;right:0;top:0;height:860px;${bg}"></div>
-      <div class="abs" style="left:0;right:0;top:0;height:860px;background:linear-gradient(180deg,rgba(22,21,19,.75) 0%,rgba(22,21,19,0) 22%,rgba(22,21,19,0) 50%,#161513 100%)"></div>
-      ${top("El objetivo", true)}
-      <div class="abs" style="left:80px;right:80px;bottom:190px" data-bottom>
-        <h1 data-fit data-max="132" style="color:#F3F0E7">${titled(s.title, s.highlight, "serif hl")}</h1>
-        ${s.lead ? `<p class="lead" style="margin-top:36px;color:#ddd6c9">${esc(s.lead)}</p>` : ""}
+      ${media(s.image, "left:0;top:0;width:1080px;height:860px", "40% 50%")}
+      <div class="fg abs" style="inset:0">
+        <div class="abs" style="left:0;right:0;top:0;height:860px;background:linear-gradient(180deg,rgba(22,21,19,.75) 0%,rgba(22,21,19,0) 22%,rgba(22,21,19,0) 50%,#161513 100%)"></div>
+        ${top("El objetivo", true)}
+        <div class="abs" style="left:80px;right:80px;bottom:190px" data-bottom>
+          <h1 data-fit data-max="132" style="color:#F3F0E7">${titled(s.title, s.highlight, "serif hl")}</h1>
+          ${s.lead ? `<p class="lead" style="margin-top:36px;color:#ddd6c9">${esc(s.lead)}</p>` : ""}
+        </div>
+        ${foot(`<div class="brand">${markImg}</div>`, true, "color:var(--accent)")}
       </div>
-      ${foot(`<div class="brand">${markImg}</div>`, true, "color:var(--accent)")}
+    </section>`;
+  }
+
+  else if (k === "foto") {
+    html = `<section class="slide" style="background:#0d0c0b">
+      ${media(s.media, "left:0;top:0;width:1080px;height:1350px", "50% 50%")}
+      <div class="fg abs" style="inset:0">
+        <div class="abs" style="inset:0;background:linear-gradient(180deg,rgba(10,10,10,.7) 0%,rgba(10,10,10,0) 20%,rgba(10,10,10,0) 40%,rgba(10,10,10,.7) 62%,rgba(10,10,10,.96) 100%)"></div>
+        ${top(s.eyebrow || "Caso real", true)}
+        <div class="abs" style="left:80px;right:80px;bottom:170px" data-bottom>
+          <h1 data-fit data-max="120" style="color:#F7F4EE">${titled(s.title, s.highlight)}</h1>
+          ${s.lead ? `<p class="lead" style="margin-top:28px;color:#e4dfd6;max-width:860px">${esc(s.lead)}</p>` : ""}
+        </div>
+        ${foot(brandFull, true, "color:#d9d4cb")}
+      </div>
     </section>`;
   }
 
@@ -287,6 +318,14 @@ body.m-full .screen{display:none}
   // --- Que los textos entren, sea cual sea su largo -------------------------
   await document.fonts.ready;
   await Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))));
+  // Las fotos de fondo (CSS) también, si no la captura puede salir sin la foto.
+  await Promise.all([...document.querySelectorAll("[style*='url(']")].map((el) => {
+    const m = /url\(['"]?([^'")]+)/.exec(el.style.backgroundImage || el.getAttribute("style"));
+    if (!m) return 0;
+    const im = new Image();
+    im.src = m[1].replace(/&amp;/g, "&");
+    return im.decode().catch(() => {});
+  }));
 
   /** Achica una línea hasta que entre a lo ancho. */
   for (const el of document.querySelectorAll("[data-fit-line]")) {

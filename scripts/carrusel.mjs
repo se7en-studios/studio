@@ -25,6 +25,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import puppeteer from "puppeteer-core";
+// Las mismas reglas que el panel: qué slide es video y cómo se llama cada archivo.
+import { isVideo, perspectiveLabel, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -55,8 +57,8 @@ const MOBILE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const isVideo = (s) => s.kind === "portada" || s.kind === "funcion";
-const fileName = (s, i) => `${String(i + 1).padStart(2, "0")}.${isVideo(s) ? "mp4" : "png"}`;
+/** Cuánto dura como mucho una slide con un video subido (si el video es más corto, lo que dure). */
+const MEDIA_SECONDS = 12;
 
 function findChrome() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -182,7 +184,7 @@ async function openSlide(browser, spec, index, mode, scale) {
   await page.setViewport({ width: W, height: H, deviceScaleFactor: scale });
   await page.evaluateOnNewDocument((data) => {
     window.__CARRUSEL__ = data;
-  }, { spec, index, mode, mark: MARK });
+  }, { spec, index, mode, mark: MARK, label: perspectiveLabel(spec.perspective) });
   await page.goto(TEMPLATE, { waitUntil: "networkidle0", timeout: 60_000 });
   await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
   const err = await page.evaluate(() => window.__ERROR__);
@@ -212,24 +214,8 @@ function scrollExpr(start, stops) {
 
 async function renderVideo(browser, spec, index, strip, file, tmp) {
   const stripHeight = strip.height;
-  const bgFile = join(tmp, `${index}-bg.png`), topFile = join(tmp, `${index}-top.png`), stripFile = join(tmp, `${index}-strip.png`);
-  const bg = await openSlide(browser, spec, index, "bg", 1);
-  let rect;
-  try {
-    writeFileSync(bgFile, await bg.screenshot({ type: "png" }));
-    rect = await bg.evaluate(() => {
-      const r = document.querySelector("[data-screen]").getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
-    });
-  } finally {
-    await bg.close();
-  }
-  const top = await openSlide(browser, spec, index, "top", 1);
-  try {
-    writeFileSync(topFile, await top.screenshot({ type: "png", omitBackground: true }));
-  } finally {
-    await top.close();
-  }
+  const stripFile = join(tmp, `${index}-strip.png`);
+  const { bgFile, topFile, rect } = await layers(browser, spec, index, tmp);
 
   // La captura escalada al ancho de la pantalla; lo visible termina en el borde de la slide.
   const w = rect.w - (rect.w % 2);
@@ -261,6 +247,53 @@ async function renderVideo(browser, spec, index, strip, file, tmp) {
     "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", stripFile,
     "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", topFile,
     "-filter_complex", fc, "-map", "[v]", "-r", String(FPS),
+    "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file,
+  ], { maxBuffer: 16 * 1024 * 1024 });
+}
+
+/** Las dos capas de la plantilla (fondo y lo de arriba) y dónde va el video ([data-screen]). */
+async function layers(browser, spec, index, tmp) {
+  const bgFile = join(tmp, `${index}-bg.png`), topFile = join(tmp, `${index}-top.png`);
+  const bg = await openSlide(browser, spec, index, "bg", 1);
+  let rect;
+  try {
+    writeFileSync(bgFile, await bg.screenshot({ type: "png" }));
+    rect = await bg.evaluate(() => {
+      const r = document.querySelector("[data-screen]").getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+  } finally {
+    await bg.close();
+  }
+  const top = await openSlide(browser, spec, index, "top", 1);
+  try {
+    writeFileSync(topFile, await top.screenshot({ type: "png", omitBackground: true }));
+  } finally {
+    await top.close();
+  }
+  return { bgFile, topFile, rect };
+}
+
+/**
+ * Una slide de foto/objetivo con un video subido: el video recortado a la caja
+ * (como object-fit: cover), mudo, entre el fondo y los textos. Dura lo que el
+ * video, hasta MEDIA_SECONDS.
+ */
+async function renderMediaVideo(browser, spec, index, file, tmp) {
+  const s = spec.slides[index];
+  const src = s.kind === "foto" ? s.media : s.image;
+  const { bgFile, topFile, rect } = await layers(browser, spec, index, tmp);
+  const even = (n) => n - (n % 2);
+  const w = even(rect.w), h = even(Math.min(rect.h, H - rect.y));
+  const t = String(MEDIA_SECONDS);
+  const fc = `[1:v]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,fps=${FPS}[c];[0:v][c]overlay=x=${rect.x}:y=${rect.y}:shortest=1[a];[a][2:v]overlay=0:0:shortest=1[v]`;
+  const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "18"] : ["-preset", "p7", "-rc", "vbr", "-cq", "18", "-b:v", "10M"];
+  await run(FFMPEG, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-loop", "1", "-framerate", String(FPS), "-t", t, "-i", bgFile,
+    "-t", t, "-i", src,
+    "-loop", "1", "-framerate", String(FPS), "-t", t, "-i", topFile,
+    "-filter_complex", fc, "-map", "[v]", "-an", "-r", String(FPS),
     "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file,
   ], { maxBuffer: 16 * 1024 * 1024 });
 }
@@ -298,7 +331,8 @@ async function main() {
   try {
     // Una captura por cada página del sitio que aparece (la misma puede servir a dos slides).
     const strips = new Map();
-    const videoSlides = spec.slides.filter(isVideo);
+    // Sólo las slides con el sitio adentro de un dispositivo (las de foto/video traen su propio video).
+    const videoSlides = spec.slides.filter((s) => s.page);
     for (const s of videoSlides) {
       const key = `${s.page.device} ${s.page.path}`;
       if (strips.has(key)) continue;
@@ -317,7 +351,8 @@ async function main() {
     for (const [i, s] of spec.slides.entries()) {
       const name = fileName(s, i);
       const file = join(dir, name);
-      if (isVideo(s)) {
+      if (isVideo(s) && !s.page) await renderMediaVideo(browser, spec, i, file, tmp);
+      else if (isVideo(s)) {
         const strip = strips.get(`${s.page.device} ${s.page.path}`);
         await renderVideo(browser, spec, i, strip, file, tmp);
       } else await renderStatic(browser, spec, i, file);

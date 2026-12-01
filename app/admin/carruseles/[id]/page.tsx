@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { panelSession } from "@/lib/admin/auth";
 import type { Carousel } from "@/lib/admin/carousel-shared";
-import { dispatchMissing, getCarousel, signRefs } from "@/lib/admin/carousels";
+import { dispatchMissing, getCarousel, projectMedia, signRefs } from "@/lib/admin/carousels";
 import { getProject, PanelNotReady } from "@/lib/admin/panel";
 import { AdminGate, SetupNotice } from "../../ui";
 import { Editor } from "../editor";
@@ -30,7 +30,7 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
   // Para mostrar en el editor las fotos subidas al panel.
   const refs: string[] = [];
   JSON.stringify(carousel.spec, (_k, v) => (typeof v === "string" && v.startsWith("panel:") ? (refs.push(v), v) : v));
-  const photos = await signRefs(refs).catch(() => ({}));
+  const [photos, library] = await Promise.all([signRefs(refs).catch(() => ({})), projectMedia(carousel.project_slug).catch(() => [])]);
 
   return (
     <Editor
@@ -39,6 +39,7 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
       carousel={carousel}
       projectName={project?.name ?? carousel.project_slug}
       photos={photos}
+      library={library}
       canGenerate={!dispatchMissing()}
     />
   );

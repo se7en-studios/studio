@@ -11,7 +11,10 @@ import {
   KIND_LABEL,
   STATUS_LABEL,
   isVideo,
+  isVideoRef,
+  perspectiveLabel,
   type Carousel,
+  type MediaOption,
   type CarouselSpec,
   type Item,
   type PageRef,
@@ -26,7 +29,9 @@ import { deleteCarousel, generateCarousel, photoTarget, saveCarousel, sendToCont
 import { IgPreview } from "./ig-preview";
 import { StatusDot } from "./status";
 
-type Props = { carousel: Carousel; projectName: string; photos: Record<string, string>; canGenerate: boolean };
+type Props = { carousel: Carousel; projectName: string; photos: Record<string, string>; library: MediaOption[]; canGenerate: boolean };
+/** Lo que necesitan los campos de foto/video: vistas previas, subir y el material del proyecto. */
+type Media = { photos: Record<string, string>; upload: (f: File) => Promise<string | null>; library: MediaOption[] };
 
 const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
@@ -36,7 +41,8 @@ function newSlide(kind: SlideKind): Slide {
   const three: Item[] = [1, 2, 3].map((n) => ({ title: `Ítem ${n}`, text: "" }));
   const page: PageRef = { path: "/", device: "phone", anchor: "" };
   switch (kind) {
-    case "portada": return { kind, page, ...base };
+    case "portada": return { kind, page, bg: null, ...base };
+    case "foto": return { kind, media: null, ...base };
     case "objetivo": return { kind, image: null, ...base };
     case "funcion": return { kind, page, side: { type: "chips", items: [] }, ...base };
     case "identidad": return { kind, colors: [{ name: "Claro", hex: "#f3f0e7" }, { name: "Oscuro", hex: "#161513" }, { name: "Acento", hex: "#c9a36a" }], font: "", logo: null, ...base };
@@ -48,7 +54,7 @@ function newSlide(kind: SlideKind): Slide {
   }
 }
 
-export function Editor({ carousel, projectName, photos: initialPhotos, canGenerate }: Props) {
+export function Editor({ carousel, projectName, photos: initialPhotos, library, canGenerate }: Props) {
   const [title, setTitle] = useState(carousel.title);
   const [spec, setSpec] = useState<CarouselSpec>(carousel.spec);
   const [dirty, setDirty] = useState(false);
@@ -148,7 +154,9 @@ export function Editor({ carousel, projectName, photos: initialPhotos, canGenera
           <ArrowLeft size={15} /> Carruseles
         </Link>
         <StatusDot status={carousel.status} label={STATUS_LABEL[carousel.status]} />
-        <span className="text-[13px] text-muted">{projectName}</span>
+        <span className="text-[13px] text-muted">
+          {projectName} · {perspectiveLabel(spec.perspective)}
+        </span>
         <div className="ml-auto flex flex-wrap gap-2">
           <button className={btnSecondary} onClick={save} disabled={pending || !dirty}>
             <Save size={14} /> Guardar
@@ -207,7 +215,7 @@ export function Editor({ carousel, projectName, photos: initialPhotos, canGenera
               </header>
               {open === i && (
                 <div className="space-y-4 border-t border-[var(--line)] p-4">
-                  <SlideFields slide={s} onChange={(p) => editSlide(i, p)} photos={photos} upload={upload} />
+                  <SlideFields slide={s} onChange={(p) => editSlide(i, p)} media={{ photos, upload, library }} />
                 </div>
               )}
             </section>
@@ -331,42 +339,66 @@ function ItemsField({ label: l, items, onChange, min, max }: { label: string; it
   );
 }
 
-function ImageField({ label: l, value, onChange, photos, upload }: { label: string; value: string | null; onChange: (v: string | null) => void; photos: Record<string, string>; upload: (f: File) => Promise<string | null> }) {
+function ImageField({ label: l, value, onChange, media, video = false }: { label: string; value: string | null; onChange: (v: string | null) => void; media: Media; video?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const preview = value ? (value.startsWith("panel:") ? photos[value] : value) : null;
+  const preview = value ? (value.startsWith("panel:") ? (media.photos[value] ?? media.library.find((m) => m.ref === value)?.url) : value) : null;
+  const options = media.library.filter((m) => video || m.type === "image");
+  const thumb = (src: string, ref: string, cls: string) =>
+    isVideoRef(ref) ? (
+      <video src={src} muted playsInline preload="metadata" className={cls} />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt="" className={cls} />
+    );
   return (
     <div>
       <span className={label}>{l}</span>
       <div className="flex items-center gap-3">
-        {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt="" className="size-14 shrink-0 rounded-lg border border-[var(--line)] object-cover" />
+        {preview && value ? (
+          thumb(preview, value, "size-14 shrink-0 rounded-lg border border-[var(--line)] object-cover")
         ) : (
           <span className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--line-strong)] text-muted">
             <ImagePlus size={16} />
           </span>
         )}
-        <input className={input} value={value ?? ""} placeholder="/projects/foto.jpg o https://…" onChange={(e) => onChange(e.target.value || null)} />
+        <input className={input} value={value ?? ""} placeholder={video ? "Elegí abajo, subí una foto o video, o pegá una URL" : "/projects/foto.jpg o https://…"} onChange={(e) => onChange(e.target.value || null)} />
         <button className={btnSecondary} disabled={busy} onClick={() => file.current?.click()}>
           {busy ? "Subiendo…" : "Subir"}
         </button>
         <input
           ref={file}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={video ? "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" : "image/jpeg,image/png,image/webp"}
           className="hidden"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
             if (!f) return;
             setBusy(true);
-            const ref = await upload(f);
+            const ref = await media.upload(f);
             setBusy(false);
             if (ref) onChange(ref);
           }}
         />
       </div>
+      {options.length > 0 && (
+        <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          {options.map((m) => (
+            <button
+              key={m.ref}
+              type="button"
+              title={m.label}
+              aria-label={m.label}
+              onClick={() => onChange(m.ref)}
+              className={cn("relative shrink-0 overflow-hidden rounded-md border", m.ref === value ? "border-accent ring-2 ring-accent/40" : "border-[var(--line)] opacity-70 hover:opacity-100")}
+            >
+              {m.url ? thumb(m.url, m.ref, "h-16 w-12 object-cover") : <span className="block h-16 w-12" />}
+              {m.type === "video" && <span className="absolute right-0.5 bottom-0.5 rounded bg-black/70 px-1 text-[9px] text-white">▶</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -432,7 +464,7 @@ function SideFields({ side, onChange }: { side: Side; onChange: (s: Side) => voi
   );
 }
 
-function SlideFields({ slide: s, onChange, photos, upload }: { slide: Slide; onChange: (p: Partial<Slide>) => void; photos: Record<string, string>; upload: (f: File) => Promise<string | null> }) {
+function SlideFields({ slide: s, onChange, media }: { slide: Slide; onChange: (p: Partial<Slide>) => void; media: Media }) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -448,7 +480,9 @@ function SlideFields({ slide: s, onChange, photos, upload }: { slide: Slide; onC
       {s.kind === "funcion" && s.page.device === "browser" && (
         <Field label="Etiqueta flotante (separadas por coma)" value={s.side.type === "chips" ? s.side.items.join(", ") : ""} onChange={(v) => onChange({ side: { type: "chips", items: v.split(",").map((x) => x.trim()).filter(Boolean) } } as Partial<Slide>)} />
       )}
-      {s.kind === "objetivo" && <ImageField label="Foto de fondo" value={s.image} onChange={(image) => onChange({ image })} photos={photos} upload={upload} />}
+      {s.kind === "portada" && <ImageField label="Foto de fondo (opcional, detrás del dispositivo)" value={s.bg} onChange={(bg) => onChange({ bg })} media={media} />}
+      {s.kind === "objetivo" && <ImageField label="Foto o video de fondo" value={s.image} onChange={(image) => onChange({ image })} media={media} video />}
+      {s.kind === "foto" && <ImageField label="Foto o video a pantalla completa" value={s.media} onChange={(m) => onChange({ media: m })} media={media} video />}
       {s.kind === "identidad" && (
         <>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -460,7 +494,7 @@ function SlideFields({ slide: s, onChange, photos, upload }: { slide: Slide; onC
             ))}
           </div>
           <Field label="Tipografía de títulos (nombre en Google Fonts)" value={s.font} onChange={(font) => onChange({ font })} />
-          <ImageField label="Logo" value={s.logo} onChange={(logo) => onChange({ logo })} photos={photos} upload={upload} />
+          <ImageField label="Logo" value={s.logo} onChange={(logo) => onChange({ logo })} media={media} />
         </>
       )}
       {(s.kind === "pasos" || s.kind === "resumen") && <ItemsField label="Ítems" items={s.items} min={3} max={6} onChange={(items) => onChange({ items })} />}
@@ -489,11 +523,11 @@ function SlideFields({ slide: s, onChange, photos, upload }: { slide: Slide; onC
             <Field label="Persona (dueño del proyecto)" value={s.person.name} onChange={(name) => onChange({ person: { ...s.person, name } })} />
             <Field label="Rol" value={s.person.role} onChange={(role) => onChange({ person: { ...s.person, role } })} />
           </div>
-          <ImageField label="Foto" value={s.person.photo} onChange={(photo) => onChange({ person: { ...s.person, photo } })} photos={photos} upload={upload} />
+          <ImageField label="Foto" value={s.person.photo} onChange={(photo) => onChange({ person: { ...s.person, photo } })} media={media} />
           <ItemsField label="Lo que cambió" items={s.items} min={2} max={4} onChange={(items) => onChange({ items })} />
         </>
       )}
-      {isVideo(s) && <p className="text-[12px] text-muted">Sale en video: el sitio real haciendo scroll adentro del dispositivo.</p>}
+      {isVideo(s) && <p className="text-[12px] text-muted">{s.kind === "portada" || s.kind === "funcion" ? "Sale en video: el sitio real haciendo scroll adentro del dispositivo." : "Sale en video (mudo, hasta 12 s) con los textos encima."}</p>}
     </>
   );
 }

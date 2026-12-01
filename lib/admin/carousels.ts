@@ -3,16 +3,22 @@
 // archivo desde un componente de cliente (los tipos de carousel-shared sí).
 import type { LeadOwner } from "./db";
 import { BUCKET, client, failMissing, safeName, sign } from "./panel";
+import { projects as cases } from "@/data/projects";
 import {
+  cleanMedia,
   cleanSpec,
   isVideo,
+  isVideoRef,
+  planSchedule,
+  type MediaOption,
   slideFileName,
   type Carousel,
   type CarouselSpec,
   type CarouselStatus,
 } from "./carousel-shared";
 
-const COLUMNS = "id, project_slug, title, status, spec, files, error, created_at, updated_at, generated_at, content_post_id";
+const COLUMNS =
+  "id, project_slug, title, status, spec, files, error, created_at, updated_at, generated_at, content_post_id";
 export const NOT_READY = "Falta correr supabase/carousel.sql en Supabase.";
 const fail = failMissing(NOT_READY);
 
@@ -26,7 +32,12 @@ async function withUrls(rows: Row[]): Promise<Carousel[]> {
   const urls = await sign(rows.flatMap((r) => r.files.map((f) => f.path)));
   return rows.map((r) => ({
     ...r,
-    files: r.files.map((f) => ({ name: f.name, size: f.size, mime: f.mime, url: urls.get(f.path) ?? null })),
+    files: r.files.map((f) => ({
+      name: f.name,
+      size: f.size,
+      mime: f.mime,
+      url: urls.get(f.path) ?? null,
+    })),
   }));
 }
 
@@ -34,7 +45,9 @@ async function withUrls(rows: Row[]): Promise<Carousel[]> {
 export async function listCarousels(): Promise<Omit<Carousel, "files">[]> {
   const { data, error } = await client()
     .from("carousels")
-    .select("id, project_slug, title, status, spec, error, created_at, updated_at, generated_at, content_post_id")
+    .select(
+      "id, project_slug, title, status, spec, error, created_at, updated_at, generated_at, content_post_id",
+    )
     .order("updated_at", { ascending: false });
   if (error) fail(error);
   return data as Omit<Carousel, "files">[];
@@ -42,7 +55,11 @@ export async function listCarousels(): Promise<Omit<Carousel, "files">[]> {
 
 /** Un carrusel con una URL firmada por archivo, o null si no existe. */
 export async function getCarousel(id: string): Promise<Carousel | null> {
-  const { data, error } = await client().from("carousels").select(COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await client()
+    .from("carousels")
+    .select(COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   return (await withUrls([data as Row]))[0];
@@ -50,16 +67,31 @@ export async function getCarousel(id: string): Promise<Carousel | null> {
 
 /** La fila cruda (rutas de Storage, sin firmar), para el script y el pase a Contenido. */
 async function getRow(id: string): Promise<Row | null> {
-  const { data, error } = await client().from("carousels").select(COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await client()
+    .from("carousels")
+    .select(COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
   if (error) fail(error);
   return data as Row | null;
 }
 
-export async function insertCarousel(slug: string, title: string, spec: CarouselSpec, by: LeadOwner): Promise<Carousel> {
+export async function insertCarousel(
+  slug: string,
+  title: string,
+  spec: CarouselSpec,
+  by: LeadOwner,
+): Promise<Carousel> {
   const id = `${slug}-${Date.now().toString(36)}`.slice(0, 80);
   const { data, error } = await client()
     .from("carousels")
-    .insert({ id, project_slug: slug, title: title.slice(0, 120), spec: cleanSpec(spec), created_by: by })
+    .insert({
+      id,
+      project_slug: slug,
+      title: title.slice(0, 120),
+      spec: cleanSpec(spec),
+      created_by: by,
+    })
     .select(COLUMNS)
     .single();
   if (error) fail(error);
@@ -67,10 +99,18 @@ export async function insertCarousel(slug: string, title: string, spec: Carousel
 }
 
 /** Guarda los textos. No toca los archivos: los que ya se generaron quedan hasta la próxima generación. */
-export async function updateSpec(id: string, title: string, spec: CarouselSpec): Promise<boolean> {
+export async function updateSpec(
+  id: string,
+  title: string,
+  spec: CarouselSpec,
+): Promise<boolean> {
   const { data, error } = await client()
     .from("carousels")
-    .update({ title: title.slice(0, 120), spec: cleanSpec(spec), updated_at: new Date().toISOString() })
+    .update({
+      title: title.slice(0, 120),
+      spec: cleanSpec(spec),
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id)
     .select("id")
     .maybeSingle();
@@ -78,8 +118,16 @@ export async function updateSpec(id: string, title: string, spec: CarouselSpec):
   return Boolean(data);
 }
 
-export async function setStatus(id: string, status: CarouselStatus, err: string | null = null) {
-  const patch: Record<string, unknown> = { status, error: err, updated_at: new Date().toISOString() };
+export async function setStatus(
+  id: string,
+  status: CarouselStatus,
+  err: string | null = null,
+) {
+  const patch: Record<string, unknown> = {
+    status,
+    error: err,
+    updated_at: new Date().toISOString(),
+  };
   if (status === "en_cola") patch.requested_at = new Date().toISOString();
   const { error } = await client().from("carousels").update(patch).eq("id", id);
   if (error) fail(error);
@@ -102,14 +150,21 @@ async function removeFolder(id: string, keep: Set<string> = new Set()) {
   const top = await bucket.list(folder(id), { limit: 1000 });
   const paths: string[] = [];
   for (const entry of top.data ?? []) {
-    const sub = await bucket.list(`${folder(id)}/${entry.name}`, { limit: 1000 });
-    if (sub.data?.length) for (const f of sub.data) paths.push(`${folder(id)}/${entry.name}/${f.name}`);
+    const sub = await bucket.list(`${folder(id)}/${entry.name}`, {
+      limit: 1000,
+    });
+    if (sub.data?.length)
+      for (const f of sub.data)
+        paths.push(`${folder(id)}/${entry.name}/${f.name}`);
     else paths.push(`${folder(id)}/${entry.name}`);
   }
-  const gone = paths.filter((p) => !keep.has(p) && !p.startsWith(`${folder(id)}/fotos/`));
+  const gone = paths.filter(
+    (p) => !keep.has(p) && !p.startsWith(`${folder(id)}/fotos/`),
+  );
   if (gone.length) {
     const res = await bucket.remove(gone);
-    if (res.error) console.error("[carruseles] borrar archivos viejos:", res.error.message);
+    if (res.error)
+      console.error("[carruseles] borrar archivos viejos:", res.error.message);
   }
 }
 
@@ -119,7 +174,10 @@ async function removeFolder(id: string, keep: Set<string> = new Set()) {
  * El carrusel listo para dibujar: los textos y cada imagen como URL que el
  * script pueda bajar (las del panel firmadas, las del sitio con el dominio).
  */
-export async function specForRender(id: string, origin: string): Promise<{ spec: CarouselSpec; files: string[] } | null> {
+export async function specForRender(
+  id: string,
+  origin: string,
+): Promise<{ spec: CarouselSpec; files: string[] } | null> {
   const row = await getRow(id);
   if (!row) return null;
   const spec = cleanSpec(row.spec);
@@ -131,13 +189,24 @@ export async function specForRender(id: string, origin: string): Promise<{ spec:
   walk(spec.slides);
   const signed = await sign([...refs]);
   const resolve = (v: unknown): unknown => {
-    if (typeof v === "string" && v.startsWith("panel:")) return signed.get(v.slice(6)) ?? null;
-    if (typeof v === "string" && /^\/[\w./-]+\.(jpe?g|png|webp|avif|svg)$/i.test(v)) return `${origin}${v}`;
+    if (typeof v === "string" && v.startsWith("panel:"))
+      return signed.get(v.slice(6)) ?? null;
+    if (
+      typeof v === "string" &&
+      /^\/[\w./-]+\.(jpe?g|png|webp|avif|svg|mp4|webm|mov|m4v)$/i.test(v)
+    )
+      return `${origin}${v}`;
     if (Array.isArray(v)) return v.map(resolve);
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x)]));
+    if (v && typeof v === "object")
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => [k, resolve(x)]),
+      );
     return v;
   };
-  return { spec: { ...spec, slides: resolve(spec.slides) as CarouselSpec["slides"] }, files: spec.slides.map(slideFileName) };
+  return {
+    spec: { ...spec, slides: resolve(spec.slides) as CarouselSpec["slides"] },
+    files: spec.slides.map(slideFileName),
+  };
 }
 
 /** Una URL firmada de subida por cada archivo que va a dibujar la tarea. */
@@ -148,19 +217,27 @@ export async function renderUploadTargets(id: string, names: string[]) {
     names.map(async (name) => {
       const path = `${folder(id)}/${batch}/${safeName(name)}`;
       const { data, error } = await bucket.createSignedUploadUrl(path);
-      if (error || !data) throw new Error(error?.message ?? "No se pudo preparar la subida");
+      if (error || !data)
+        throw new Error(error?.message ?? "No se pudo preparar la subida");
       return { name, path, url: data.signedUrl };
     }),
   );
 }
 
-const MIME: Record<string, string> = { png: "image/png", mp4: "video/mp4", jpg: "image/jpeg" };
+const MIME: Record<string, string> = {
+  png: "image/png",
+  mp4: "video/mp4",
+  jpg: "image/jpeg",
+};
 
 /**
  * La tarea terminó: guarda los archivos nuevos (ya subidos) en el orden del
  * carrusel y borra los de la generación anterior.
  */
-export async function saveRender(id: string, uploaded: { name: string; path: string; size: number }[]) {
+export async function saveRender(
+  id: string,
+  uploaded: { name: string; path: string; size: number }[],
+) {
   const row = await getRow(id);
   if (!row) throw new Error("Ese carrusel no existe.");
   const want = cleanSpec(row.spec).slides.map(slideFileName);
@@ -168,23 +245,102 @@ export async function saveRender(id: string, uploaded: { name: string; path: str
   const files: StoredFile[] = [];
   for (const name of want) {
     const u = byName.get(name);
-    if (!u || !u.path.startsWith(`${folder(id)}/`)) throw new Error(`Falta ${name}.`);
-    files.push({ path: u.path, name, size: Math.max(0, Math.round(u.size)), mime: MIME[name.split(".").pop() ?? ""] ?? "application/octet-stream" });
+    if (!u || !u.path.startsWith(`${folder(id)}/`))
+      throw new Error(`Falta ${name}.`);
+    files.push({
+      path: u.path,
+      name,
+      size: Math.max(0, Math.round(u.size)),
+      mime: MIME[name.split(".").pop() ?? ""] ?? "application/octet-stream",
+    });
   }
   const now = new Date().toISOString();
   const { error } = await client()
     .from("carousels")
-    .update({ files, status: "listo", error: null, generated_at: now, updated_at: now })
+    .update({
+      files,
+      status: "listo",
+      error: null,
+      generated_at: now,
+      updated_at: now,
+    })
     .eq("id", id);
   if (error) fail(error);
   // Los de la generación anterior se borran, salvo que un post de Contenido los use.
   const keep = new Set(files.map((f) => f.path));
   if (row.content_post_id) {
-    const post = await client().from("content_posts").select("files").eq("id", row.content_post_id).maybeSingle();
-    for (const f of ((post.data as { files: StoredFile[] } | null)?.files ?? [])) keep.add(f.path);
+    const post = await client()
+      .from("content_posts")
+      .select("files")
+      .eq("id", row.content_post_id)
+      .maybeSingle();
+    for (const f of (post.data as { files: StoredFile[] } | null)?.files ?? [])
+      keep.add(f.path);
     if (post.error) return; // ante la duda, no se borra nada
   }
   await removeFolder(id, keep);
+}
+
+// --- Material del proyecto -------------------------------------------------------
+
+/**
+ * Las fotos y videos que hay de un proyecto: los del caso en la web (portada,
+ * capturas, galería, recorridos) y los subidos a sus carpetas del panel. Es lo
+ * que la IA elige para las slides de foto/video y lo que el editor ofrece.
+ */
+export async function projectMedia(slug: string): Promise<MediaOption[]> {
+  const out: MediaOption[] = [];
+  const add = (ref: string | undefined, label: string) =>
+    ref &&
+    !out.some((m) => m.ref === ref) &&
+    out.push({
+      ref,
+      type: isVideoRef(ref) ? "video" : "image",
+      label,
+      url: ref,
+    });
+  const c = cases.find((p) => p.slug === slug);
+  if (c) {
+    add(c.image, "Portada del caso (captura del sitio en escritorio)");
+    add(c.video?.mp4, "Video: recorrido del sitio en escritorio");
+    add(c.screenVideos?.mobile?.mp4, "Video: recorrido del sitio en celular");
+    add(c.screens?.mobile, "Captura del sitio en celular");
+    add(c.screens?.tablet, "Captura del sitio en tablet");
+    for (const s of c.gallery?.shots ?? []) add(s.src, `Galería: ${s.alt}`);
+  }
+  // Las carpetas del panel (documentos no: son PDFs y contratos).
+  const { data } = await client()
+    .from("panel_files")
+    .select("path, name, mime, folder")
+    .eq("project_slug", slug)
+    .neq("folder", "documentos")
+    .or("mime.like.image/*,mime.like.video/*")
+    .order("created_at", { ascending: false })
+    .limit(30);
+  const rows = (data ?? []) as {
+    path: string;
+    name: string;
+    mime: string;
+    folder: string;
+  }[];
+  const urls = await sign(rows.map((r) => r.path));
+  for (const r of rows) {
+    const video = r.mime.startsWith("video/");
+    // El video se reconoce por la extensión (isVideoRef): uno sin .mp4/.mov/.webm no sirve.
+    if (
+      !cleanMedia(`panel:${r.path}`) ||
+      /svg/.test(r.mime) ||
+      video !== isVideoRef(r.path)
+    )
+      continue;
+    out.push({
+      ref: `panel:${r.path}`,
+      type: video ? "video" : "image",
+      label: `Panel · ${r.folder}: ${r.name}`,
+      url: urls.get(r.path) ?? null,
+    });
+  }
+  return out;
 }
 
 // --- Fotos subidas desde el editor ---------------------------------------------
@@ -192,14 +348,21 @@ export async function saveRender(id: string, uploaded: { name: string; path: str
 /** URL firmada para subir una foto (fondo del objetivo, retrato, logo) desde el navegador. */
 export async function photoUploadTarget(id: string, name: string) {
   const path = `${folder(id)}/fotos/${Date.now().toString(36)}-${safeName(name)}`;
-  const { data, error } = await client().storage.from(BUCKET).createSignedUploadUrl(path);
-  if (error || !data) throw new Error(error?.message ?? "No se pudo preparar la subida");
+  const { data, error } = await client()
+    .storage.from(BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data)
+    throw new Error(error?.message ?? "No se pudo preparar la subida");
   return { ref: `panel:${path}`, url: data.signedUrl };
 }
 
 /** Para mostrar en el editor las fotos del panel que usa un carrusel. */
-export async function signRefs(refs: string[]): Promise<Record<string, string>> {
-  const paths = refs.filter((r) => r.startsWith("panel:")).map((r) => r.slice(6));
+export async function signRefs(
+  refs: string[],
+): Promise<Record<string, string>> {
+  const paths = refs
+    .filter((r) => r.startsWith("panel:"))
+    .map((r) => r.slice(6));
   const urls = await sign(paths);
   return Object.fromEntries([...urls].map(([p, u]) => [`panel:${p}`, u]));
 }
@@ -210,12 +373,18 @@ export async function signRefs(refs: string[]): Promise<Record<string, string>> 
  * Agenda el carrusel en el calendario de Contenido: un post tipo carrusel con
  * los mismos archivos (no se copian: el post apunta a las mismas rutas) y el caption.
  */
-export async function toContentPost(id: string, postDate: string): Promise<{ postId: string; title: string }> {
+export async function toContentPost(
+  id: string,
+  postDate: string,
+): Promise<{ postId: string; title: string }> {
   const row = await getRow(id);
   if (!row) throw new Error("Ese carrusel no existe.");
-  if (row.status !== "listo" || !row.files.length) throw new Error("Primero hay que generar el carrusel.");
+  if (row.status !== "listo" || !row.files.length)
+    throw new Error("Primero hay que generar el carrusel.");
   const spec = cleanSpec(row.spec);
-  const videos = spec.slides.map((s, i) => (isVideo(s) ? String(i + 1).padStart(2, "0") : null)).filter(Boolean);
+  const videos = spec.slides
+    .map((s, i) => (isVideo(s) ? String(i + 1).padStart(2, "0") : null))
+    .filter(Boolean);
   const postId = `${postDate}-carrusel-${id.slice(-8)}`;
   const { error } = await client()
     .from("content_posts")
@@ -226,16 +395,58 @@ export async function toContentPost(id: string, postDate: string): Promise<{ pos
       title: row.title,
       steps: `Subí los ${row.files.length} archivos en orden (01, 02, …) como un solo carrusel.`,
       tips: [
-        ...(videos.length ? [`${videos.join(", ")} son videos: Instagram los acepta mezclados con las imágenes.`] : []),
+        ...(videos.length
+          ? [
+              `${videos.join(", ")} son videos: Instagram los acepta mezclados con las imágenes.`,
+            ]
+          : []),
         "Si Instagram recorta, elegí el formato 4:5 (1080×1350) al subir.",
       ],
       caption: spec.caption,
       files: row.files,
     });
-  if (error) failMissing("Falta correr supabase/content.sql en Supabase.")(error);
-  const linked = await client().from("carousels").update({ content_post_id: postId }).eq("id", id);
+  if (error)
+    failMissing("Falta correr supabase/content.sql en Supabase.")(error);
+  const linked = await client()
+    .from("carousels")
+    .update({ content_post_id: postId })
+    .eq("id", id);
   if (linked.error) fail(linked.error);
   return { postId, title: row.title };
+}
+
+/**
+ * Agenda en Contenido todos los carruseles listos que todavía no están
+ * agendados: uno cada `every` días desde `start`, alternando proyectos y
+ * salteando los días que ya tienen un carrusel.
+ */
+export async function scheduleAllReady(start: string, every: number): Promise<{ id: string; title: string; date: string }[]> {
+  const { data, error } = await client()
+    .from("carousels")
+    .select("id, project_slug, title, created_at")
+    .eq("status", "listo")
+    .is("content_post_id", null)
+    .order("created_at");
+  if (error) fail(error);
+  const ready = (data ?? []) as { id: string; project_slug: string; title: string }[];
+  if (!ready.length) return [];
+  const posts = await client().from("content_posts").select("post_date").eq("kind", "carrusel").gte("post_date", start);
+  if (posts.error) failMissing("Falta correr supabase/content.sql en Supabase.")(posts.error);
+  const busy = new Set(((posts.data ?? []) as { post_date: string }[]).map((p) => p.post_date));
+  const done: { id: string; title: string; date: string }[] = [];
+  // De a uno: si uno falla, los anteriores quedan agendados y se avisa cuál.
+  for (const { item, date } of planSchedule(ready, start, every, busy)) {
+    await toContentPost(item.id, date);
+    done.push({ id: item.id, title: item.title, date });
+  }
+  return done;
+}
+
+/** Los ids de los carruseles cuya última generación falló. */
+export async function failedIds(): Promise<string[]> {
+  const { data, error } = await client().from("carousels").select("id").eq("status", "error");
+  if (error) fail(error);
+  return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }
 
 // --- Disparo de la tarea de GitHub ---------------------------------------------
@@ -245,24 +456,29 @@ export const WORKFLOW = "carruseles.yml";
 
 /** null si se puede disparar; si no, qué falta. */
 export function dispatchMissing(): string | null {
-  return process.env.GITHUB_DISPATCH_TOKEN?.trim() ? null : "Falta cargar GITHUB_DISPATCH_TOKEN en Vercel.";
+  return process.env.GITHUB_DISPATCH_TOKEN?.trim()
+    ? null
+    : "Falta cargar GITHUB_DISPATCH_TOKEN en Vercel.";
 }
 
 /** Pide a GitHub que corra carruseles.yml para este carrusel. */
 export async function dispatchRender(id: string) {
   const token = process.env.GITHUB_DISPATCH_TOKEN?.trim();
   if (!token) throw new Error("Falta cargar GITHUB_DISPATCH_TOKEN en Vercel.");
-  const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "Content-Type": "application/json",
+  const res = await fetch(
+    `https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: "master", inputs: { id } }),
+      cache: "no-store",
     },
-    body: JSON.stringify({ ref: "master", inputs: { id } }),
-    cache: "no-store",
-  });
+  );
   if (res.status !== 204) {
     const text = (await res.text()).slice(0, 200);
     throw new Error(`GitHub no aceptó el pedido (${res.status}). ${text}`);

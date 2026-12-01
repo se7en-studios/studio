@@ -5,13 +5,16 @@
 import { Plus, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PERSPECTIVES, type PerspectiveId } from "@/lib/admin/carousel-shared";
 import { Dialog, useToast } from "../overlay";
 import { btnGhost, btnPrimary, btnSecondary, input, label } from "../kit";
 
-export function NewCarousel({ projects, ai }: { projects: { slug: string; name: string }[]; ai: boolean }) {
+export function NewCarousel({ projects, ai, canGenerate }: { projects: { slug: string; name: string }[]; ai: boolean; canGenerate: boolean }) {
   const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState(projects[0]?.slug ?? "");
   const [busy, setBusy] = useState<"ia" | "blank" | null>(null);
+  const [perspective, setPerspective] = useState<PerspectiveId>("caso");
+  const [generate, setGenerate] = useState(false);
   const flash = useToast();
   const router = useRouter();
 
@@ -21,7 +24,7 @@ export function NewCarousel({ projects, ai }: { projects: { slug: string; name: 
       const res = await fetch("/admin/api/carruseles/borrador", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, blank }),
+        body: JSON.stringify({ slug, blank, perspective, generate: generate && !blank }),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? `Algo falló (${res.status}).`);
@@ -54,6 +57,23 @@ export function NewCarousel({ projects, ai }: { projects: { slug: string; name: 
               </select>
               <p className="mt-2 text-[12px] text-muted">Sólo aparecen los proyectos que tienen la URL de su sitio cargada.</p>
             </div>
+            <div>
+              <label className={label} htmlFor="carrusel-perspectiva">
+                Perspectiva
+              </label>
+              <select id="carrusel-perspectiva" className={input} value={perspective} onChange={(e) => setPerspective(e.target.value as PerspectiveId)} disabled={Boolean(busy)}>
+                {PERSPECTIVES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-2 text-[12px] text-muted">{PERSPECTIVES.find((p) => p.id === perspective)?.hint}</p>
+            </div>
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              <input type="checkbox" checked={generate} disabled={!canGenerate || Boolean(busy)} onChange={(e) => setGenerate(e.target.checked)} />
+              Mandarlo a generar apenas la IA lo arme
+            </label>
             {busy === "ia" && (
               <p className="rounded-lg border border-[var(--line)] bg-[var(--well)] px-3 py-2.5 text-[13px] text-muted">
                 La IA está leyendo el sitio y armando las slides. Tarda uno o dos minutos: no cierres esta ventana.
