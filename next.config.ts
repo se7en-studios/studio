@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // El editor de carruseles lee la plantilla de los PNG/MP4 para la vista previa en vivo.
+  outputFileTracingIncludes: {
+    "/admin/carruseles/[id]": ["./scripts/carrusel/plantilla.html"],
+  },
+
   images: {
     // El default de Next es sólo ['image/webp']. AVIF pesa bastante menos para
     // screenshots de sitios y el navegador cae solo a WebP si no lo soporta.

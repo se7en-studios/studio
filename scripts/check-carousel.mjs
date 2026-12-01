@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, slideFileName, blankSpec, isVideo } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -50,5 +50,51 @@ assert.equal(f.page.device, "phone");
 assert.equal(f.page.anchor, "");
 assert.equal(f.side.items.length, 4);
 assert.equal(isVideo(f), true);
+
+// Fotos y videos: la slide sale en video sólo si lo que lleva es un video.
+const foto = (media) => cleanSlide({ kind: "foto", ...base, title: "x", media }, 1);
+assert.equal(isVideo(foto("/projects/videos/a.mp4")), true);
+assert.equal(isVideo(foto("panel:sentinel/contenido/abc-clip.MOV")), true);
+assert.equal(isVideo(foto("https://x.supabase.co/a.mp4?token=1")), true);
+assert.equal(isVideo(foto("/projects/a.jpg")), false);
+assert.equal(isVideo(foto(null)), false);
+assert.equal(slideFileName(foto("/projects/videos/a.webm"), 2), "03.mp4");
+assert.equal(isVideo(cleanSlide({ kind: "objetivo", ...base, title: "x", image: "/v.mp4" }, 1)), true);
+assert.equal(isVideoRef("/a.mp4.jpg"), false);
+// Los archivos de las carpetas del proyecto valen; nada que suba de carpeta.
+assert.equal(cleanMedia("panel:sentinel/contenido/x.mp4"), "panel:sentinel/contenido/x.mp4");
+assert.equal(cleanMedia("panel:sentinel/../carruseles/x.mp4"), null);
+assert.equal(cleanMedia("panel:x.mp4"), null);
+// Logo, retrato y fondo de portada: sólo imágenes.
+assert.equal(cleanImage("/projects/videos/a.mp4"), null);
+assert.equal(cleanSlide({ kind: "portada", ...base, title: "x", page: { path: "/" }, bg: "/v.mp4" }, 1).bg, null);
+// Perspectiva: una conocida o «caso»; los carruseles viejos (sin perspectiva) son «caso».
+assert.equal(cleanSpec({ ...example, perspective: "usuario" }).perspective, "usuario");
+assert.equal(cleanSpec({ ...example, perspective: "otra" }).perspective, "caso");
+assert.equal(clean.perspective, "caso");
+assert.equal(new Set(PERSPECTIVES.map((p) => p.id)).size, PERSPECTIVES.length);
+
+// Agendar en lote: alterna proyectos, uno cada N días, saltea los días ocupados.
+const plan = planSchedule(
+  [{ id: "a1", project_slug: "a" }, { id: "a2", project_slug: "a" }, { id: "a3", project_slug: "a" }, { id: "b1", project_slug: "b" }],
+  "2026-12-30",
+  2,
+  new Set(["2027-01-01"]),
+);
+assert.deepEqual(plan.map((x) => x.item.id), ["a1", "b1", "a2", "a3"]);
+assert.deepEqual(plan.map((x) => x.date), ["2026-12-30", "2027-01-02", "2027-01-04", "2027-01-06"]);
+assert.equal(planSchedule([], "2026-12-30", 2, new Set()).length, 0);
+assert.equal(planSchedule([{ project_slug: "a" }, { project_slug: "a" }], "2026-12-30", 0, new Set())[1].date, "2026-12-31");
+
+// Lo que le falta a cada proyecto (lo que arma el piloto): en orden, y un carrusel viejo sin perspectiva cuenta como «caso».
+const falta = missingPerspectives(["a", "b"], [{ project_slug: "a", perspective: undefined }, { project_slug: "a", perspective: "usuario" }]);
+assert.equal(falta.length, 6 * 2 - 2);
+assert.deepEqual(falta[0], { slug: "a", perspective: "cliente" });
+assert.equal(falta.some((f) => f.slug === "a" && (f.perspective === "caso" || f.perspective === "usuario")), false);
+assert.deepEqual(falta[4], { slug: "b", perspective: "caso" });
+
+// Caption: caracteres con emojis contados como uno, hashtags sólo los de verdad.
+assert.deepEqual(captionStats("Hola 📍 Río Negro\n#diseño #web_ar #2026 precio#no"), { chars: 48, hashtags: 3 });
+assert.deepEqual(captionStats(""), { chars: 0, hashtags: 0 });
 
 console.log("check-carousel: ok");

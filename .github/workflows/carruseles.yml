@@ -23,6 +23,7 @@ on:
       - .github/workflows/carruseles.yml
       - scripts/carrusel.mjs
       - scripts/carrusel/**
+      - lib/admin/carousel-shared.ts
       - package-lock.json
 
 concurrency:
