@@ -30,7 +30,6 @@ import {
   lintSpec,
   REEL,
   LINKEDIN_PDF,
-
   isExtraFile,
   carouselLabel,
   type Carousel,
@@ -638,9 +637,10 @@ export function Editor({
                     />
                     <div className="space-y-2 text-[13px] text-muted">
                       <p>
-                        El mismo carrusel en video vertical, para subirlo como
-                        reel otro día: los reels llegan a gente que todavía no
-                        te sigue.
+                        Un reel propio, no el carrusel en fila: cuenta lo mismo
+                        en escenas cortas con el gancho en el primer segundo,
+                        texto animado y el sitio en vivo abajo. Subilo otro día:
+                        los reels llegan a gente que todavía no te sigue.
                       </p>
                       <p>
                         Sale sin audio: elegí la música en Instagram al subirlo.

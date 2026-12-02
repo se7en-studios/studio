@@ -938,6 +938,85 @@ export function captionStats(caption: string) {
   };
 }
 
+/**
+ * Una escena del reel. El reel no es el carrusel puesto en fila: es un video
+ * vertical propio (9:16) que cuenta lo mismo en escenas cortas, con texto
+ * animado sobre el sitio en vivo o el material de la slide.
+ */
+export type ReelBeat = {
+  kind: "hook" | "punch" | "list" | "vs" | "stat" | "end";
+  eyebrow: string;
+  title: string;
+  highlight: string;
+  sub: string;
+  items: string[];
+  /** Qué va de fondo: una página del sitio haciendo scroll, una foto/video de la slide, o nada (el color de la marca). */
+  bg: { type: "page"; device: "phone" | "browser"; path: string } | { type: "media"; ref: string } | null;
+  /** Segundos. */
+  dur: number;
+};
+
+/** Como mucho tantas escenas entre el gancho y el cierre: más, y el reel pasa de 20 s. */
+const REEL_MAX_MIDDLE = 5;
+/** De las slides del medio, cuáles cuentan mejor en un reel (las primeras, primero). */
+const REEL_PRIORITY: SlideKind[] = ["funcion", "foto", "frase", "comparacion", "objetivo", "cambios", "resumen", "cifras", "pasos"];
+const shortText = (t: string, max: number) => (t.length <= max ? t : `${t.slice(0, t.lastIndexOf(" ", max - 1) > max / 2 ? t.lastIndexOf(" ", max - 1) : max - 1)}…`);
+
+/**
+ * El guion del reel: un gancho (el título de la portada, que es también la
+ * tapa), hasta 5 escenas con lo más fuerte del carrusel en su orden, y el
+ * cierre. Cada escena dice una sola idea, corta, para leerse en 2 o 3 segundos.
+ */
+export function reelPlan(spec: CarouselSpec): ReelBeat[] {
+  const slides = spec.slides;
+  const home = { type: "page" as const, device: "phone" as const, path: "/" };
+  const mediaOf = (s: Slide): string | null => (s.kind === "foto" ? s.media : s.kind === "objetivo" ? s.image : s.kind === "portada" ? s.bg : null);
+  const bgOf = (s: Slide): ReelBeat["bg"] =>
+    "page" in s && s.page ? { type: "page", device: s.page.device, path: s.page.path } : mediaOf(s) ? { type: "media", ref: mediaOf(s)! } : home;
+
+  const first = slides[0];
+  const hook: ReelBeat = {
+    kind: "hook",
+    eyebrow: first.eyebrow,
+    title: first.title,
+    highlight: first.highlight,
+    sub: "",
+    items: [],
+    bg: first.kind === "portada" ? { type: "page", device: "phone", path: first.page.path } : first.kind === "frase" ? null : bgOf(first),
+    dur: 3,
+  };
+
+  const middle = slides
+    .map((s, i) => ({ s, i }))
+    .slice(1)
+    .filter(({ s }) => REEL_PRIORITY.includes(s.kind))
+    .sort((a, b) => REEL_PRIORITY.indexOf(a.s.kind) - REEL_PRIORITY.indexOf(b.s.kind))
+    .slice(0, REEL_MAX_MIDDLE)
+    .sort((a, b) => a.i - b.i)
+    .map(({ s }): ReelBeat => {
+      const base = { eyebrow: s.eyebrow, title: s.title, highlight: s.highlight, sub: shortText(s.lead, 90), items: [] as string[] };
+      if (s.kind === "comparacion") return { ...base, kind: "vs", sub: "", items: [`✕ ${shortText(s.left.items[0] ?? "", 40)}`, `✓ ${shortText(s.right.items[0] ?? "", 40)}`], bg: null, dur: 3 };
+      if (s.kind === "frase") return { ...base, kind: "punch", bg: null, dur: 2.8 };
+      if (s.kind === "cifras") return { ...base, kind: "stat", sub: "", items: s.stats.slice(0, 3).map((x) => `${x.value} · ${shortText(x.label, 30)}`), bg: home, dur: 3 };
+      if (s.kind === "resumen" || s.kind === "pasos" || s.kind === "cambios")
+        return { ...base, kind: "list", sub: "", items: s.items.slice(0, 3).map((x) => shortText(x.title, 34)), bg: home, dur: 3.2 };
+      return { ...base, kind: "punch", bg: bgOf(s), dur: 2.6 };
+    });
+
+  const cta = slides.at(-1)?.kind === "cta" ? slides.at(-1)! : null;
+  const end: ReelBeat = {
+    kind: "end",
+    eyebrow: cta?.eyebrow ?? "",
+    title: cta?.title ?? "¿Tu negocio necesita algo así?",
+    highlight: cta?.highlight ?? "algo así?",
+    sub: "Escribinos por DM",
+    items: [],
+    bg: null,
+    dur: 3,
+  };
+  return [hook, ...middle, end];
+}
+
 /** El reel vertical que arma la tarea junto con las slides (no es parte del carrusel). */
 export const REEL = "reel.mp4";
 /** El documento para LinkedIn: las slides en un PDF (en LinkedIn los carruseles son documentos). */

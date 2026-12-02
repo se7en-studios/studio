@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import puppeteer from "puppeteer-core";
 // Las mismas reglas que el panel: qué slide es video y cómo se llama cada archivo.
-import { carouselLabel, isLiveRef, isVideo, parseLive, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
+import { carouselLabel, isLiveRef, isVideo, isVideoRef, parseLive, reelPlan, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +46,7 @@ const ENCODER = process.env.FFMPEG_ENCODER || "libx264";
 const W = 1080, H = 1350;
 const FPS = 30;
 const TEMPLATE = pathToFileURL(join(here, "carrusel", "plantilla.html")).href;
+const REEL_TEMPLATE = pathToFileURL(join(here, "carrusel", "reel.html")).href;
 const MARK = `data:image/png;base64,${readFileSync(join(here, "..", "public", "logo-simbolo.png")).toString("base64")}`;
 
 /** Cómo se saca cada tipo de captura del sitio. */
@@ -330,29 +331,113 @@ async function renderMediaVideo(browser, spec, index, file, tmp) {
   ], { maxBuffer: 16 * 1024 * 1024 });
 }
 
-/** Segundos de cada slide en el reel: las fijas, y las de video (que se cortan o se estiran al último cuadro). */
-const REEL_STILL = 3, REEL_VIDEO = 5;
+// --- El reel ---------------------------------------------------------------------------
+
+/** El reel: 1080×1920 (9:16). La capa de texto se dibuja a RFPS cuadros por segundo (ffmpeg la lleva a FPS). */
+const RW = 1080, RH = 1920, RFPS = 24;
+/** Desde dónde va lo visual (el sitio, el video): arriba queda oscuro para el texto, que así se lee siempre. */
+const RSPLIT = 950, RVH = RH - RSPLIT;
+
+/** Una ruta local o una URL que ffmpeg pueda abrir (las fotos en vivo vienen como file://). */
+const ffSrc = (v) => (v.startsWith("file:") ? fileURLToPath(v) : v);
 
 /**
- * El reel del carrusel: las mismas slides una atrás de otra en vertical
- * (1080×1920), cada una centrada sobre el fondo oscuro, con un fundido corto
- * entre slides. Sin audio: la música se elige en Instagram al subirlo.
+ * El fondo de una escena, de `dur` segundos a 1080×1920: arriba oscuro (ahí
+ * va el texto) y abajo lo visual: el sitio haciendo scroll (cada escena
+ * arranca en otra parte de la página, para que no se repita), el video o la
+ * foto de la slide recortados a ese cuadro, o sólo el color de la marca.
  */
-async function renderReel(dir, names, file) {
-  const inputs = [], filters = [];
-  names.forEach((name, i) => {
-    const video = name.endsWith(".mp4");
-    const d = video ? REEL_VIDEO : REEL_STILL;
-    inputs.push(...(video ? ["-i", join(dir, name)] : ["-loop", "1", "-framerate", String(FPS), "-t", String(d), "-i", join(dir, name)]));
-    filters.push(
-      `[${i}:v]scale=${W}:${H}:flags=lanczos,setsar=1,fps=${FPS},` +
-        (video ? `tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},setpts=PTS-STARTPTS,` : "") +
-        `pad=${W}:1920:0:${(1920 - H) / 2}:color=0x0a0a0a,format=yuv420p,fade=t=in:st=0:d=0.25,fade=t=out:st=${d - 0.25}:d=0.25[v${i}]`,
-    );
-  });
-  const fc = `${filters.join(";")};${names.map((_, i) => `[v${i}]`).join("")}concat=n=${names.length}:v=1:a=0[out]`;
-  const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "20"] : ["-preset", "p7", "-rc", "vbr", "-cq", "20", "-b:v", "8M"];
-  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-filter_complex", fc, "-map", "[out]", "-r", String(FPS), "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file], { maxBuffer: 16 * 1024 * 1024 });
+async function reelBackground(beat, i, strips, dur, file) {
+  const t = String(dur);
+  // Lo visual ocupa la mitad de abajo; arriba, el color de la marca.
+  const place = `,pad=${RW}:${RH}:0:${RSPLIT}:color=0x0a0a0a`;
+  const out = ["-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-an", file];
+  const strip = beat.bg?.type === "page" ? strips.get(`${beat.bg.device} ${beat.bg.path}`) : null;
+  if (strip) {
+    const scaledH = Math.floor((strip.height * RW) / strip.width);
+    const room = Math.max(0, scaledH - RVH);
+    // Cada escena, en otra altura de la página; y un scroll suave de ~350 px.
+    const from = room ? Math.round((room * ((i * 0.37) % 1)) / 2) * 2 : 0;
+    const move = Math.min(350, room - from);
+    const y = `${from}+(${move})*(1-cos(PI*clip(t/${t},0,1)))/2`;
+    await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-framerate", String(FPS), "-t", t, "-i", strip.file, "-vf", `scale=${RW}:-2:flags=lanczos,pad=${RW}:max(ih\\,${RVH}):0:0:color=0x0a0a0a,crop=${RW}:${RVH}:0:'${y}',setsar=1${place}`, ...out], { maxBuffer: 16 * 1024 * 1024 });
+  } else if (beat.bg?.type === "media" && isVideoRef(beat.bg.ref)) {
+    await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-t", t, "-i", ffSrc(beat.bg.ref), "-vf", `scale=${RW}:${RVH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${RW}:${RVH},setsar=1,fps=${FPS},tpad=stop_mode=clone:stop_duration=${t},trim=duration=${t}${place}`, ...out], { maxBuffer: 16 * 1024 * 1024 });
+  } else if (beat.bg?.type === "media") {
+    // Una foto: recortada a lo vertical, con un acercamiento lento.
+    await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-framerate", String(FPS), "-t", t, "-i", ffSrc(beat.bg.ref), "-vf", `scale=${RW * 1.1}:${RVH * 1.1}:force_original_aspect_ratio=increase:flags=lanczos,crop=${RW * 1.1}:${RVH * 1.1},scale=w='${RW}*(1.1-0.08*t/${t})':h=-2:eval=frame,crop=${RW}:${RVH},setsar=1${place}`, ...out], { maxBuffer: 16 * 1024 * 1024 });
+  } else {
+    await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `color=c=0x0a0a0a:s=${RW}x${RH}:r=${FPS}:d=${t}`, ...out]);
+  }
+}
+
+/**
+ * El reel propio del carrusel: no son las slides en fila, es un video vertical
+ * que cuenta lo mismo en escenas cortas (reelPlan) con su propia estética:
+ * gancho en el primer segundo, texto grande animado sobre el sitio en vivo o el
+ * material de cada slide, barra de progreso y cierre. Dura 15 a 20 s. Sin
+ * audio: la música se elige en Instagram al subirlo (es lo que más ayuda al alcance).
+ */
+async function renderReel(browser, spec, strips, file, tmp) {
+  const beats = reelPlan(spec);
+  // El sitio en el celular, para las escenas sin fondo propio (si ninguna slide lo capturó).
+  if (beats.some((b) => b.bg?.type === "page" && !strips.has(`${b.bg.device} ${b.bg.path}`))) {
+    for (const b of beats) {
+      if (b.bg?.type !== "page") continue;
+      const key = `${b.bg.device} ${b.bg.path}`;
+      if (strips.has(key)) continue;
+      const { png } = await capturePage(browser, new URL(b.bg.path, `${spec.url}/`).href, b.bg.device, []);
+      const f = join(tmp, `reel-pagina-${strips.size}.png`);
+      writeFileSync(f, png);
+      const { viewport } = DEVICES[b.bg.device];
+      strips.set(key, { file: f, width: viewport.width * viewport.deviceScaleFactor, height: png.readUInt32BE(20), scale: viewport.deviceScaleFactor, anchorY: {} });
+    }
+  }
+
+  // 1. El fondo: una toma por escena, una atrás de otra (cortes secos, con ritmo).
+  const clips = [];
+  for (const [i, b] of beats.entries()) {
+    const f = join(tmp, `reel-fondo-${i}.mp4`);
+    await reelBackground(b, i, strips, b.dur, f);
+    clips.push(f);
+  }
+  const list = join(tmp, "reel-fondos.txt");
+  writeFileSync(list, clips.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n"));
+  const bg = join(tmp, "reel-fondo.mp4");
+  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", bg]);
+
+  // 2. La capa de texto, cuadro por cuadro con fondo transparente (las animaciones, exactas).
+  const page = await browser.newPage();
+  const frames = join(tmp, "reel-texto");
+  mkdirSync(frames, { recursive: true });
+  try {
+    await page.setViewport({ width: RW, height: RH, deviceScaleFactor: 1 });
+    await page.evaluateOnNewDocument((data) => {
+      window.__REEL__ = data;
+    }, { spec, beats, mark: MARK, label: carouselLabel(spec) });
+    await page.goto(REEL_TEMPLATE, { waitUntil: "networkidle0", timeout: 60_000 });
+    await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
+    const err = await page.evaluate(() => window.__ERROR__);
+    if (err) throw new Error(`Plantilla del reel: ${err}`);
+    const total = await page.evaluate(() => window.__TOTAL__);
+    const n = Math.ceil(total * RFPS);
+    for (let k = 0; k < n; k++) {
+      await page.evaluate((t) => window.__seek(t), k / RFPS);
+      writeFileSync(join(frames, `${String(k).padStart(5, "0")}.png`), await page.screenshot({ type: "png", omitBackground: true }));
+    }
+  } finally {
+    await page.close();
+  }
+
+  // 3. Texto sobre fondo.
+  const quality = ENCODER === "libx264" ? ["-preset", "medium", "-crf", "19"] : ["-preset", "p7", "-rc", "vbr", "-cq", "19", "-b:v", "10M"];
+  await run(FFMPEG, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-i", bg,
+    "-framerate", String(RFPS), "-i", join(frames, "%05d.png"),
+    "-filter_complex", `[1:v]fps=${FPS}[t];[0:v][t]overlay=0:0:shortest=1,format=yuv420p[v]`,
+    "-map", "[v]", "-r", String(FPS), "-c:v", ENCODER, ...quality, "-movflags", "+faststart", file,
+  ], { maxBuffer: 16 * 1024 * 1024 });
 }
 
 /**
@@ -558,7 +643,7 @@ async function main() {
     }
     // El reel es un extra: si falla, el carrusel sale igual.
     try {
-      await renderReel(dir, names, join(dir, "reel.mp4"));
+      await renderReel(browser, spec, strips, join(dir, "reel.mp4"), tmp);
       await withSilentAudio(join(dir, "reel.mp4"));
       names.push("reel.mp4");
       console.log(`✓ reel.mp4  ${Math.round(statSync(join(dir, "reel.mp4")).size / 1024)} KB`);

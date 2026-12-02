@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia, linkedinAuthor } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia, linkedinAuthor, reelPlan } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -245,5 +245,24 @@ assert.equal(deFede.linkedinBy, "federico");
 assert.ok(deFede.linkedin.includes("Con Franco") && !deFede.linkedin.includes("Con Fede"));
 const deFranco = autoSpec({ name: altum.name, url: altum.url, accent: "#c9a36a", category: altum.category, project: altum, media: [] }, "diseno");
 assert.ok(deFranco.linkedin.includes("Con Fede"));
+
+// El reel: gancho, hasta 5 escenas en el orden del carrusel, cierre; entre 10 y 25 s.
+const plan2 = reelPlan(clean);
+assert.equal(plan2[0].kind, "hook");
+assert.equal(plan2[0].title, clean.slides[0].title);
+assert.deepEqual(plan2[0].bg, { type: "page", device: "phone", path: "/" });
+assert.equal(plan2.at(-1).kind, "end");
+assert.ok(plan2.length >= 3 && plan2.length <= 7);
+const total = plan2.reduce((a, b) => a + b.dur, 0);
+assert.ok(total >= 10 && total <= 25, `dura ${total}`);
+// Las escenas del medio respetan el orden de las slides y cada una tiene algo que mostrar.
+const titulos = clean.slides.map((s) => s.title);
+const orden = plan2.slice(1, -1).map((b) => titulos.indexOf(b.title));
+assert.deepEqual(orden, [...orden].sort((a, b) => a - b));
+assert.ok(plan2.every((b) => b.title));
+// Una comparación sale como «✕ / ✓»; una lista, con hasta 3 ítems.
+const conVs = reelPlan(cleanSpec({ ...example, slides: [example.slides[0], { kind: "comparacion", eyebrow: "", title: "A o B.", highlight: "", lead: "", left: { label: "A", items: ["uno", "dos"] }, right: { label: "B", items: ["tres", "cuatro"] } }, example.slides.at(-1)] }));
+assert.deepEqual(conVs[1].items, ["✕ uno", "✓ tres"]);
+assert.equal(conVs[1].bg, null);
 
 console.log("check-carousel: ok");
