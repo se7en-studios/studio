@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import puppeteer from "puppeteer-core";
 // Las mismas reglas que el panel: qué slide es video y cómo se llama cada archivo.
-import { carouselLabel, isVideo, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
+import { carouselLabel, isLiveRef, isVideo, parseLive, slideFileName as fileName } from "../lib/admin/carousel-shared.ts";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -372,13 +372,106 @@ async function upload(dir, names) {
   await panel("POST", "listo", { files: done });
 }
 
+// --- Capturas en vivo -----------------------------------------------------------------
+
+/** Los campos de una slide que llevan foto o video. */
+const MEDIA_KEYS = new Set(["image", "media", "bg", "logo", "photo"]);
+/** Lo que dura (como mucho) el video en vivo de un sitio haciendo scroll, y su cuadro (4:5, el de la slide). */
+const LIVE_W = 1080, LIVE_H = 1350;
+
+/** La primera pantalla del sitio, como se ve hoy (JPEG). */
+async function liveShot(browser, url, device, file) {
+  const page = await browser.newPage();
+  try {
+    if (device === "phone") await page.setUserAgent(MOBILE_UA);
+    // Escritorio al doble de resolución: la foto ocupa la slide entera.
+    await page.setViewport(device === "phone" ? DEVICES.phone.viewport : { ...DEVICES.browser.viewport, deviceScaleFactor: 2 });
+    const res = await page.goto(url, { waitUntil: "networkidle2", timeout: 60_000 });
+    if (!res || res.status() >= 400) throw new Error(`${url} respondió ${res?.status() ?? "nada"}`);
+    await sleep(2500);
+    writeFileSync(file, await page.screenshot({ type: "jpeg", quality: 90 }));
+  } finally {
+    await page.close();
+  }
+}
+
+/** El sitio haciendo scroll, recortado al cuadro de la slide: unas tres pantallas, con pausas, y vuelve arriba. */
+async function liveClip(strip, file) {
+  const scaledH = Math.floor((strip.height * LIVE_W) / strip.width);
+  const h = Math.min(LIVE_H, scaledH - (scaledH % 2));
+  const range = Math.min(Math.max(0, scaledH - h), h * 3);
+  const n = range > 20 ? Math.min(4, Math.max(1, Math.ceil(range / (h * 0.85)))) : 0;
+  const stops = [];
+  let t = 1.0;
+  for (let i = 1; i <= n; i++) {
+    stops.push({ t0: t, t1: t + 1.3, y: Math.round((range * i) / n) });
+    t += 2.3;
+  }
+  if (n) stops.push({ t0: t, t1: t + 1.1, y: 0 });
+  const dur = (n ? t + 1.2 : 5).toFixed(2);
+  await run(FFMPEG, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-loop", "1", "-framerate", String(FPS), "-t", dur, "-i", strip.file,
+    "-vf", `scale=${LIVE_W}:-2:flags=lanczos,crop=${LIVE_W}:${h}:0:'${scrollExpr(0, stops)}',fps=${FPS},format=yuv420p`,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart", file,
+  ], { maxBuffer: 16 * 1024 * 1024 });
+}
+
+/**
+ * Cambia cada captura «en vivo» (live:…) por un archivo sacado ahora del sitio
+ * real: así las fotos y videos del carrusel nunca muestran una versión vieja.
+ * Reusa la página entera que ya se capturó para las slides con dispositivo. Si
+ * un sitio no responde, la generación falla con el aviso (mejor que salir sin foto).
+ */
+async function resolveLive(browser, spec, strips, tmp) {
+  const refs = new Set();
+  const walk = (v, key) => {
+    if (typeof v === "string" && MEDIA_KEYS.has(key) && isLiveRef(v)) refs.add(v);
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k);
+  };
+  walk(spec.slides, "");
+  if (!refs.size) return spec;
+  const done = new Map();
+  for (const ref of refs) {
+    const { device, video, url } = parseLive(ref);
+    const site = url ?? `${spec.url}/`;
+    console.log(`🔴 en vivo: ${site} (${device === "phone" ? "celular" : "escritorio"}${video ? ", video" : ""})`);
+    try {
+      if (video) {
+        // La home de este mismo sitio ya puede estar capturada (portada, funciones).
+        let strip = url ? null : strips.get(`${device} /`);
+        if (!strip) {
+          const { png } = await capturePage(browser, site, device, []);
+          const f = join(tmp, `vivo-${done.size}.png`);
+          writeFileSync(f, png);
+          const { viewport } = DEVICES[device];
+          strip = { file: f, width: viewport.width * viewport.deviceScaleFactor, height: png.readUInt32BE(20) };
+        }
+        const out = join(tmp, `vivo-${done.size}.mp4`);
+        await liveClip(strip, out);
+        done.set(ref, out);
+      } else {
+        // «vivo-phone» en el nombre: la plantilla alinea arriba las del celular (lo importante es el principio de la página).
+        const out = join(tmp, `vivo-${device}-${done.size}.jpg`);
+        await liveShot(browser, site, device, out);
+        done.set(ref, pathToFileURL(out).href);
+      }
+    } catch (e) {
+      throw new Error(`No se pudo capturar en vivo ${site}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  const swap = (v) =>
+    Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && done.has(x) ? done.get(x) : swap(x)])) : v;
+  return { ...spec, slides: swap(spec.slides) };
+}
+
 async function main() {
   if (!ID && !SPEC_FILE) throw new Error("Uso: --id <carrusel> (con PANEL_URL) o --spec archivo.json");
   if (ID && !PANEL) throw new Error("Falta PANEL_URL.");
   const executablePath = findChrome();
   if (!executablePath) throw new Error("No se encontró Chrome. Exportar CHROME_PATH o correr `npx puppeteer browsers install chrome`.");
 
-  const spec = ID ? (await panel("GET")).spec : JSON.parse(readFileSync(SPEC_FILE, "utf8"));
+  let spec = ID ? (await panel("GET")).spec : JSON.parse(readFileSync(SPEC_FILE, "utf8"));
   if (ID) await panel("POST", "empezo");
   const dir = ID ? join(OUT, ID) : OUT;
   const tmp = join(dir, ".tmp");
@@ -403,6 +496,9 @@ async function main() {
       const { viewport } = DEVICES[s.page.device];
       strips.set(key, { file, width: viewport.width * viewport.deviceScaleFactor, height: png.readUInt32BE(20), scale: viewport.deviceScaleFactor, anchorY });
     }
+
+    // Las fotos y videos «en vivo» del sitio, sacados ahora.
+    spec = await resolveLive(browser, spec, strips, tmp);
 
     const names = [];
     for (const [i, s] of spec.slides.entries()) {

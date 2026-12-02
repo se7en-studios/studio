@@ -93,8 +93,12 @@ export function autoSpec(
   // El material: la portada (escritorio), lo vertical (celular, galería) y los videos.
   const images = p.media.filter((m) => m.type === "image");
   const cover = images[0]?.ref ?? null;
+  // Sin la captura fija en vivo del celular: repite lo que muestra el video y su texto compite con el título.
   const vertical = p.media.filter(
-    (m) => m !== images[0] && /celular|galería/i.test(m.label),
+    (m) =>
+      m !== images[0] &&
+      /celular|galería/i.test(m.label) &&
+      !(m.type === "image" && m.ref.startsWith("live:")),
   );
   const used = new Set<string>();
   const take = (list: MediaOption[]) => {
@@ -121,7 +125,9 @@ export function autoSpec(
             : "En el celular.",
         highlight: "",
         lead:
-          caption && caption.length > 45 ? "" : clip(k === 0 ? (c?.outcome ?? desc) : "", 140),
+          caption && caption.length > 45
+            ? ""
+            : clip(k === 0 ? (c?.outcome ?? desc) : "", 140),
       });
     }
     return out;
@@ -152,7 +158,12 @@ export function autoSpec(
   ): Slide => ({
     kind: "objetivo",
     // Un video, u otra foto que no sea la portada; si no hay, el degradé del acento (nunca la misma foto dos veces).
-    image: take(p.media.filter((m) => m.type === "video")) ?? take(images.slice(1)),
+    image:
+      take(
+        p.media.filter((m) => m.type === "video" && !/celular/i.test(m.label)),
+      ) ??
+      take(p.media.filter((m) => m.type === "video")) ??
+      take(images.slice(1)),
     eyebrow: "",
     title,
     highlight,

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -160,9 +160,11 @@ const { projects: casos } = await import("../data/projects.ts");
 const materialDe = (c) => {
   const out = [];
   const add = (ref, label) => ref && !out.some((m) => m.ref === ref) && out.push({ ref, type: isVideoRef(ref) ? "video" : "image", label, url: ref });
-  add(c.image, "Portada del caso (captura del sitio en escritorio)");
-  add(c.screenVideos?.mobile?.mp4, "Video: recorrido del sitio en celular");
-  add(c.screens?.mobile, "Captura del sitio en celular");
+  // Lo mismo que da projectMedia: el sitio en vivo y la galería del caso.
+  add(liveRef("browser"), "Captura actual del sitio en escritorio (se saca al generar)");
+  add(liveRef("phone", true), "Video actual del sitio en celular, haciendo scroll (se graba al generar)");
+  add(liveRef("phone"), "Captura actual del sitio en celular (se saca al generar)");
+  add(liveRef("browser", true), "Video actual del sitio en escritorio, haciendo scroll (se graba al generar)");
   for (const g of c.gallery?.shots ?? []) add(g.src, `Galería: ${g.alt}`);
   return out;
 };
@@ -175,6 +177,9 @@ for (const c of casos)
     assert.equal(auto.slides.at(-1).kind, "cta", where);
     assert.equal(auto.perspective, pe.id, where);
     assert.ok(auto.caption.includes("se7en.com.ar") && captionStats(auto.caption).hashtags >= 5, where);
+    // Del sitio, sólo capturas en vivo (nada de los archivos viejos de /projects, salvo la galería).
+    const refs = JSON.stringify(auto.slides).match(/"(\/projects\/[^"]+)"/g) ?? [];
+    assert.ok(refs.every((r) => r.includes("/projects/gallery/")), `${where}: ${refs}`);
   }
 // Sin ficha (un proyecto sólo del panel): igual sale válido, con su frase.
 const suelto = cleanSpec(autoSpec({ name: "Kiosco", url: "https://kiosco.com", accent: "#123456", category: "Comercio", tagline: "El kiosco de siempre, ahora online.", media: [] }, "caso"));
@@ -183,5 +188,19 @@ assert.equal(suelto.slides[0].lead, "El kiosco de siempre, ahora online.");
 assert.equal(clip("Una idea. Otra más larga.", 12), "Una idea.");
 assert.equal(clip("palabras muy largas para entrar", 16), "palabras muy…");
 assert.equal(clip(undefined, 10), "");
+
+// Capturas en vivo: el formato, qué es video, y que valen como foto/video de una slide.
+assert.equal(liveRef("phone", true), "live:phone-video");
+assert.equal(liveRef("browser", false, "https://takefyy.com/"), "live:browser|https://takefyy.com/");
+assert.deepEqual(parseLive("live:phone-video|https://a.com"), { device: "phone", video: true, url: "https://a.com" });
+assert.deepEqual(parseLive("live:browser"), { device: "browser", video: false, url: null });
+assert.equal(parseLive("live:tablet"), null);
+assert.equal(isLiveRef("live:phone|http://inseguro.com"), false);
+assert.equal(isVideoRef("live:browser-video"), true);
+assert.equal(isVideoRef("live:browser"), false);
+assert.equal(isVideo(foto("live:phone-video")), true);
+assert.equal(cleanMedia("live:phone-video|https://takefyy.com/"), "live:phone-video|https://takefyy.com/");
+assert.equal(cleanImage("live:phone-video"), null);
+assert.equal(cleanSlide({ kind: "portada", ...base, title: "x", page: { path: "/" }, bg: "live:browser" }, 1).bg, "live:browser");
 
 console.log("check-carousel: ok");

@@ -56,7 +56,25 @@ export type MediaOption = {
 
 /** Un video por la extensión (las URLs firmadas traen ?token… al final). */
 export const isVideoRef = (v: string | null | undefined) =>
-  Boolean(v && /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v));
+  Boolean(v && (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v) || /^live:[a-z]+-video\b/.test(v)));
+
+/**
+ * Una captura «en vivo» del sitio: no es un archivo guardado sino una que
+ * scripts/carrusel.mjs saca del sitio real al generar, así nunca muestra una
+ * versión vieja. «live:phone», «live:browser» (foto de la primera pantalla) o
+ * «live:phone-video», «live:browser-video» (el sitio haciendo scroll), del
+ * sitio del carrusel o, con «|https://…», de otro (los de tema libre muestran
+ * varios proyectos).
+ */
+export const LIVE_RE = /^live:(phone|browser)(-video)?(?:\|(https:\/\/[^\s"'<>|]+))?$/;
+export const isLiveRef = (v: string | null | undefined) => Boolean(v && LIVE_RE.test(v));
+export function liveRef(device: "phone" | "browser", video = false, url?: string): MediaRef {
+  return `live:${device}${video ? "-video" : ""}${url ? `|${url}` : ""}`;
+}
+export function parseLive(v: string): { device: "phone" | "browser"; video: boolean; url: string | null } | null {
+  const m = LIVE_RE.exec(v);
+  return m ? { device: m[1] as "phone" | "browser", video: Boolean(m[2]), url: m[3] ?? null } : null;
+}
 
 /**
  * Desde qué lado se cuenta el proyecto. El mismo proyecto da varios carruseles
@@ -400,6 +418,7 @@ export function cleanMedia(v: unknown): MediaRef | null {
   if (/^\/[\w./-]+$/.test(s)) return s.slice(0, 300);
   if (/^https:\/\/[^\s"'<>]+$/.test(s)) return s.slice(0, 600);
   if (/^panel:[\w-]+\/[\w./-]+$/.test(s)) return s.slice(0, 300);
+  if (LIVE_RE.test(s)) return s.slice(0, 300);
   return null;
 }
 

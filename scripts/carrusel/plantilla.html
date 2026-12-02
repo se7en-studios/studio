@@ -134,14 +134,18 @@ body.m-full .screen{display:none}
   const isVid = (v) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v || "");
   const cssUrl = (v) => `url('${esc(v).replace(/'/g, "%27")}')`;
   /** Una foto fija ocupando la caja. */
-  const photo = (src, box, pos) => `<div class="abs" style="${box};background:${cssUrl(src)} ${pos}/cover"></div>`;
+  const isLive = (v) => /^live:/.test(v || "");
+  const livePh = (box) => `<div class="abs" style="${box};background:#1b1a18;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:24px;letter-spacing:.2em;color:#8f8c86">● EN VIVO · SE CAPTURA AL GENERAR</div>`;
+  // Las capturas en vivo del celular se alinean arriba: lo importante es el principio de la página.
+  const photo = (src, box, pos) => (isLive(src) ? livePh(box) : `<div class="abs" style="${box};background:${cssUrl(src)} ${/vivo-phone/.test(src) ? "50% 0%" : pos}/cover"></div>`);
   /**
    * Foto o video en la caja. El video no se dibuja acá: queda el hueco
    * ([data-screen]) y scripts/carrusel.mjs pone el video ahí con ffmpeg.
    * Sin nada, un degradé del color de acento.
    */
   const media = (src, box, pos) =>
-    !src ? `<div class="abs" style="${box};background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)"></div>`
+    isLive(src) ? livePh(box)
+    : !src ? `<div class="abs" style="${box};background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)"></div>`
     : isVid(src) ? `<div class="screen" data-screen data-video style="${box};background:#111">${preview ? `<video src="${esc(src)}" muted autoplay loop playsinline></video>` : ""}</div>`
     : photo(src, box, pos);
 

@@ -62,7 +62,12 @@ import { IgPreview } from "./ig-preview";
 import { InstagramCard } from "./instagram-card";
 import { RefillCard } from "./refill-card";
 import type { IgPublication } from "@/lib/admin/instagram-shared";
-import { PreviewLarge, PreviewStrip, usePreviewAvisos, useSlideDocs } from "./live-preview";
+import {
+  PreviewLarge,
+  PreviewStrip,
+  usePreviewAvisos,
+  useSlideDocs,
+} from "./live-preview";
 import { StatusDot } from "./status";
 
 type Props = {
@@ -197,10 +202,13 @@ export function Editor({
   // Control de calidad: lo que avisa el texto (lintSpec) más lo que la vista previa midió al dibujar.
   const measured = usePreviewAvisos(spec.slides.length);
   const review = useMemo(
-    () => [
-      ...lintSpec(spec),
-      ...Object.entries(measured).flatMap(([i, list]) => list.map((text) => ({ slide: Number(i), text }))),
-    ].sort((a, b) => (a.slide ?? -1) - (b.slide ?? -1)),
+    () =>
+      [
+        ...lintSpec(spec),
+        ...Object.entries(measured).flatMap(([i, list]) =>
+          list.map((text) => ({ slide: Number(i), text })),
+        ),
+      ].sort((a, b) => (a.slide ?? -1) - (b.slide ?? -1)),
     [spec, measured],
   );
   const stats = captionStats(spec.caption);
@@ -449,19 +457,39 @@ export function Editor({
             id={carousel.id}
             ai={ai}
             freeTopic={Boolean(spec.format)}
-            empty={new Set(review.filter((a) => a.slide !== null && /bajada|sin detalle/.test(a.text)).map((a) => a.slide)).size}
+            empty={
+              new Set(
+                review
+                  .filter(
+                    (a) =>
+                      a.slide !== null && /bajada|sin detalle/.test(a.text),
+                  )
+                  .map((a) => a.slide),
+              ).size
+            }
             dirty={dirty}
           />
 
           <Card title="Para revisar" count={review.length}>
             {review.length === 0 ? (
-              <p className="px-4 py-3 text-[13px] text-emerald-300">Todo en orden: textos de buen largo, fotos completas y el cierre al final.</p>
+              <p className="px-4 py-3 text-[13px] text-emerald-300">
+                Todo en orden: textos de buen largo, fotos completas y el cierre
+                al final.
+              </p>
             ) : (
               <ul className="divide-y divide-[var(--line)]">
                 {review.map((a, k) => (
                   <li key={k}>
-                    <button type="button" onClick={() => a.slide !== null && pick(a.slide)} className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-white/[0.03]">
-                      <span className="mt-0.5 w-16 shrink-0 font-mono text-[11px] text-amber-300">{a.slide === null ? "General" : `Slide ${String(a.slide + 1).padStart(2, "0")}`}</span>
+                    <button
+                      type="button"
+                      onClick={() => a.slide !== null && pick(a.slide)}
+                      className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-white/[0.03]"
+                    >
+                      <span className="mt-0.5 w-16 shrink-0 font-mono text-[11px] text-amber-300">
+                        {a.slide === null
+                          ? "General"
+                          : `Slide ${String(a.slide + 1).padStart(2, "0")}`}
+                      </span>
                       <span className="text-muted">{a.text}</span>
                     </button>
                   </li>
@@ -583,11 +611,32 @@ export function Editor({
               {reel && (
                 <Card title="Reel">
                   <div className="flex gap-4 p-4">
-                    <video src={reel.url ?? undefined} muted loop playsInline controls preload="metadata" className="h-56 shrink-0 rounded-lg bg-black" style={{ aspectRatio: "9 / 16" }} />
+                    <video
+                      src={reel.url ?? undefined}
+                      muted
+                      loop
+                      playsInline
+                      controls
+                      preload="metadata"
+                      className="h-56 shrink-0 rounded-lg bg-black"
+                      style={{ aspectRatio: "9 / 16" }}
+                    />
                     <div className="space-y-2 text-[13px] text-muted">
-                      <p>El mismo carrusel en video vertical, para subirlo como reel otro día: los reels llegan a gente que todavía no te sigue.</p>
-                      <p>Sale sin audio: elegí la música en Instagram al subirlo.</p>
-                      <a href={reel.url ?? undefined} download={REEL} target="_blank" rel="noreferrer" className={btnSecondary}>
+                      <p>
+                        El mismo carrusel en video vertical, para subirlo como
+                        reel otro día: los reels llegan a gente que todavía no
+                        te sigue.
+                      </p>
+                      <p>
+                        Sale sin audio: elegí la música en Instagram al subirlo.
+                      </p>
+                      <a
+                        href={reel.url ?? undefined}
+                        download={REEL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={btnSecondary}
+                      >
                         <Download size={13} /> Bajar reel
                       </a>
                     </div>
@@ -611,7 +660,15 @@ export function Editor({
                   ))}
                 </ul>
               </Card>
-              {ig && <InstagramCard carouselId={carousel.id} account={ig.account} blocked={igBlocked} hasReel={Boolean(reel)} pubs={ig.pubs} />}
+              {ig && (
+                <InstagramCard
+                  carouselId={carousel.id}
+                  account={ig.account}
+                  blocked={igBlocked}
+                  hasReel={Boolean(reel)}
+                  pubs={ig.pubs}
+                />
+              )}
               <Card title="Calendario de Contenido">
                 <div className="space-y-3 p-4">
                   {carousel.content_post_id ? (
@@ -729,13 +786,27 @@ function Field({
  * interpretada. Si mostrara la interpretada, el espacio, la coma o el Enter del
  * ítem que se está escribiendo se borrarían al instante.
  */
-function RawText({ label: l, value, onChange, rows }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
+function RawText({
+  label: l,
+  value,
+  onChange,
+  rows,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  rows?: number;
+}) {
   const [text, setText] = useState(value);
   const set = (v: string) => {
     setText(v);
     onChange(v);
   };
-  return rows ? <Area label={l} rows={rows} value={text} onChange={set} /> : <Field label={l} value={text} onChange={set} />;
+  return rows ? (
+    <Area label={l} rows={rows} value={text} onChange={set} />
+  ) : (
+    <Field label={l} value={text} onChange={set} />
+  );
 }
 
 function Area({
@@ -930,7 +1001,14 @@ function ImageField({
               {m.url ? (
                 thumb(m.url, m.ref, "h-16 w-12 object-cover")
               ) : (
-                <span className="block h-16 w-12" />
+                // Lo «en vivo» no tiene miniatura: se captura del sitio al generar.
+                <span className="flex h-16 w-12 flex-col items-center justify-center gap-0.5 bg-[var(--well)] text-[8.5px] leading-tight text-muted">
+                  <span className="text-red-400">●</span>
+                  EN VIVO
+                  <span>
+                    {m.ref.startsWith("live:phone") ? "celular" : "compu"}
+                  </span>
+                </span>
               )}
               {m.type === "video" && (
                 <span className="absolute right-0.5 bottom-0.5 rounded bg-black/70 px-1 text-[9px] text-white">
@@ -1250,7 +1328,11 @@ function SlideFields({
                   onChange({
                     [k]: {
                       ...s[k],
-                      items: v.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 5),
+                      items: v
+                        .split("\n")
+                        .map((x) => x.trim())
+                        .filter(Boolean)
+                        .slice(0, 5),
                     },
                   } as Partial<Slide>)
                 }

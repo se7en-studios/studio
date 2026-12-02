@@ -9,6 +9,8 @@ import {
   cleanSpec,
   isVideo,
   isVideoRef,
+  isLiveRef,
+  liveRef,
   planSchedule,
   REEL,
   type MediaOption,
@@ -341,12 +343,13 @@ export function studioMedia(): MediaOption[] {
       ref,
       type: isVideoRef(ref) ? "video" : "image",
       label,
-      url: ref,
+      // Lo en vivo no tiene vista previa: se saca al generar.
+      url: isLiveRef(ref) ? null : ref,
     });
   for (const c of cases) {
-    add(c.screenVideos?.mobile?.mp4, `${c.name}: video del sitio en celular`);
-    add(c.screens?.mobile, `${c.name}: captura del sitio en celular`);
-    add(c.image, `${c.name}: captura del sitio en escritorio`);
+    // El sitio, en vivo (las capturas guardadas en /public pueden ser de una versión vieja).
+    add(liveRef("phone", true, c.url), `${c.name}: video actual del sitio en celular, haciendo scroll (se graba al generar)`);
+    add(liveRef("phone", false, c.url), `${c.name}: captura actual del sitio en celular (se saca al generar)`);
     const shot = c.gallery?.shots.find((s) => s.kind === "mobile");
     add(shot?.src, `${c.name}: ${shot?.alt ?? "galería"}`);
   }
@@ -362,17 +365,19 @@ export async function projectMedia(slug: string): Promise<MediaOption[]> {
       ref,
       type: isVideoRef(ref) ? "video" : "image",
       label,
-      url: ref,
+      url: isLiveRef(ref) ? null : ref,
     });
+  // El sitio del proyecto, en vivo: scripts/carrusel.mjs lo captura al generar,
+  // así nunca sale una versión vieja (las capturas y videos guardados en /public
+  // quedan desactualizados cuando el sitio cambia). La de escritorio primero:
+  // es la que va de fondo en la portada.
+  add(liveRef("browser"), "Captura actual del sitio en escritorio (se saca al generar)");
+  add(liveRef("phone", true), "Video actual del sitio en celular, haciendo scroll (se graba al generar)");
+  add(liveRef("phone"), "Captura actual del sitio en celular (se saca al generar)");
+  add(liveRef("browser", true), "Video actual del sitio en escritorio, haciendo scroll (se graba al generar)");
+  // La galería del caso: pantallas internas (paneles, apps) que no se pueden capturar en vivo.
   const c = cases.find((p) => p.slug === slug);
-  if (c) {
-    add(c.image, "Portada del caso (captura del sitio en escritorio)");
-    add(c.video?.mp4, "Video: recorrido del sitio en escritorio");
-    add(c.screenVideos?.mobile?.mp4, "Video: recorrido del sitio en celular");
-    add(c.screens?.mobile, "Captura del sitio en celular");
-    add(c.screens?.tablet, "Captura del sitio en tablet");
-    for (const s of c.gallery?.shots ?? []) add(s.src, `Galería: ${s.alt}`);
-  }
+  for (const s of c?.gallery?.shots ?? []) add(s.src, `Galería: ${s.alt}`);
   // Las carpetas del panel (documentos no: son PDFs y contratos).
   const { data } = await client()
     .from("panel_files")
