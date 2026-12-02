@@ -9,64 +9,79 @@
   (guion: reelPlan en lib/admin/carousel-shared.ts). La abre
   scripts/carrusel.mjs con Chrome y la dibuja cuadro por cuadro con fondo
   transparente: window.__seek(t) deja cada animación en el segundo t. ffmpeg la
-  monta sobre el fondo (el sitio en vivo haciendo scroll, o el video/foto de la
-  slide). Recibe en window.__REEL__: { spec, beats, mark, label }.
+  monta sobre el fondo, que trae lo visual (el sitio en vivo, el video o la
+  foto de la slide) en la mitad de abajo. Recibe en window.__REEL__:
+  { spec, beats, mark, label }.
 
-  Zona segura de Instagram: arriba van la barra y la marca; el texto vive entre
-  y=300 y y=1380 y deja 150 px a la derecha, donde Instagram pone los botones,
-  y abajo, donde va el caption.
+  Cómo se ve: el texto arriba, palabra por palabra, con la palabra clave en el
+  bloque del acento; lo visual abajo, en una tarjeta redondeada con un halo
+  del acento; barra de progreso por escenas, como las historias; el texto de
+  cada escena se va antes del corte. Zona segura de Instagram: el texto vive
+  entre y=250 y y=920 y deja 150 px a la derecha (los botones de Instagram).
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@500&family=Cormorant+Garamond:ital,wght@1,600&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@500&display=block" rel="stylesheet">
 <style>
 :root{--accent:#ff4d2e;--ink:#0a0a0a}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1920px;overflow:hidden;background:transparent}
 body{font-family:'Archivo',sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 .beat{position:absolute;inset:0;visibility:hidden}
-/* Sombra para que el texto se lea sobre cualquier fondo. */
-/* Arriba, oscuro con un brillo del acento (ahí va el texto); el borde de lo visual se funde; abajo, sombra para el caption de Instagram. */
-.shade{position:absolute;inset:0;background:radial-gradient(ellipse 900px 520px at 20% 22%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%),linear-gradient(180deg,transparent 0,transparent 49.4%,rgba(10,10,10,.95) 49.5%,rgba(10,10,10,0) 56%,rgba(10,10,10,0) 80%,rgba(10,10,10,.65) 100%)}
-.shade::after{content:"";position:absolute;left:80px;width:120px;top:948px;height:5px;background:var(--accent)}
-.solid{position:absolute;inset:0;background:radial-gradient(ellipse 900px 1100px at 50% 45%,color-mix(in srgb,var(--accent) 34%,#140c0a) 0%,#0a0a0a 72%)}
+.layer{position:absolute;inset:0}
+
+/* Lo visual, en una tarjeta: la sombra gigante tapa todo lo de afuera con el color de la marca. */
+.card{position:absolute;left:56px;right:56px;top:1000px;bottom:96px;border-radius:46px;box-shadow:0 0 0 1600px var(--ink);border:2px solid rgba(255,255,255,.14)}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(10,10,10,.35) 0%,transparent 14%,transparent 72%,rgba(10,10,10,.55) 100%)}
+.halo{position:absolute;left:56px;right:56px;top:1000px;bottom:96px;border-radius:46px;box-shadow:0 -10px 90px -10px color-mix(in srgb,var(--accent) 55%,transparent)}
+.glow{position:absolute;inset:0;background:radial-gradient(ellipse 880px 560px at 18% 28%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%)}
+.solid{position:absolute;inset:0;background:radial-gradient(ellipse 900px 1100px at 50% 45%,color-mix(in srgb,var(--accent) 34%,#140c0a) 0%,var(--ink) 72%)}
 .solid.accent{background:var(--accent)}
+
 .box{position:absolute;left:80px;right:150px;top:300px;bottom:540px;display:flex;flex-direction:column;justify-content:center}
-/* Con algo visual abajo, el texto vive en la mitad de arriba. */
-.box.top{top:250px;bottom:1000px;justify-content:flex-end}
-.eyebrow{font-family:'IBM Plex Mono',monospace;font-size:30px;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);margin-bottom:28px}
-h1{font-weight:900;letter-spacing:-.045em;line-height:.95;font-size:132px;text-wrap:balance}
-.hl{position:relative;display:inline-block;color:#0a0a0a;padding:0 .08em;z-index:0}
-.hl::before{content:"";position:absolute;inset:.06em -.02em -.02em;background:var(--accent);z-index:-1;transform-origin:left center;animation:wipe .5s cubic-bezier(.2,.8,.2,1) .35s both}
-.accent .hl{color:#fff}
-.accent .hl::before{background:#0a0a0a}
-.sub{font-size:44px;line-height:1.25;font-weight:500;color:#eee9e2;margin-top:40px;letter-spacing:-.01em}
-.items{margin-top:48px;display:flex;flex-direction:column;gap:22px}
-.item{font-size:52px;font-weight:800;letter-spacing:-.025em;display:flex;gap:22px;align-items:center}
-.item i{font-style:normal;flex:none;width:62px;height:62px;border-radius:50%;background:var(--accent);color:#0a0a0a;display:flex;align-items:center;justify-content:center;font-size:30px;font-family:'IBM Plex Mono',monospace}
+/* Con algo visual abajo, el texto vive en la mitad de arriba, apoyado sobre la tarjeta. */
+.box.top{top:250px;bottom:1000px;justify-content:flex-end;padding-bottom:40px}
+.eyebrow{font-family:'IBM Plex Mono',monospace;font-size:30px;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);margin-bottom:26px}
+h1{font-weight:900;letter-spacing:-.045em;line-height:.98;font-size:132px}
+/* Palabra por palabra: cada una entra con un rebote corto. */
+.w{display:inline-block;animation:wordIn .55s cubic-bezier(.2,1.25,.35,1) both}
+@keyframes wordIn{from{opacity:0;transform:translateY(55%) scale(.92)}to{opacity:1;transform:none}}
+/* La palabra clave: el bloque del acento se pinta de izquierda a derecha cuando ya entró. */
+.hl{position:relative;display:inline;color:var(--ink);z-index:0;padding:0 .06em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(var(--accent),var(--accent)) no-repeat 0 0/0% 100%;animation:paint .45s cubic-bezier(.2,.8,.2,1) var(--hd,.4s) both}
+@keyframes paint{to{background-size:100% 100%}}
+.accent h1{color:var(--ink)}
+.accent .hl{color:#fff;background-image:linear-gradient(var(--ink),var(--ink))}
+.sub{font-size:44px;line-height:1.25;font-weight:500;color:#eee9e2;margin-top:34px;letter-spacing:-.01em}
+.items{margin-top:40px;display:flex;flex-direction:column;gap:20px}
+.item{font-size:50px;font-weight:800;letter-spacing:-.025em;display:flex;gap:22px;align-items:center}
+.item i{font-style:normal;flex:none;width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:28px;font-family:'IBM Plex Mono',monospace}
 .vs .item{font-size:56px}
 .vs .item.no{color:#a39d95;text-decoration:line-through;text-decoration-color:rgba(163,157,149,.6)}
-.vs .item.si{color:#fff}
 /* Entradas: todo sube y aparece; los ítems, de a uno. */
 .rise{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
-.d1{animation-delay:.12s}.d2{animation-delay:.3s}.d3{animation-delay:.55s}.d4{animation-delay:.85s}.d5{animation-delay:1.15s}.d6{animation-delay:1.45s}
 @keyframes rise{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
-@keyframes wipe{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes pop{0%{opacity:0;transform:scale(.85)}60%{opacity:1;transform:scale(1.04)}100%{transform:scale(1)}}
 .pop{animation:pop .6s cubic-bezier(.2,.8,.2,1) both}
-/* Lo fijo: barra de progreso, marca y etiqueta. */
+/* El gancho está entero desde el primer cuadro (es la tapa) y respira, para no parecer una foto. */
+.hook h1{transform-origin:left bottom;animation:breathe 3s ease-in-out both}
+@keyframes breathe{from{transform:scale(1)}to{transform:scale(1.035)}}
+
+/* Lo fijo: barra por escenas (como las historias), marca y etiqueta. */
 .chrome{position:absolute;inset:0;z-index:5}
-.bar{position:absolute;left:80px;right:80px;top:90px;height:8px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden}
-.bar b{display:block;height:100%;background:var(--accent);transform-origin:left;animation:grow linear both}
-@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bar{position:absolute;left:80px;right:80px;top:88px;display:flex;gap:10px}
+.bar span{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.24);overflow:hidden}
+.bar b{display:block;height:100%;background:#fff;transform-origin:left;transform:scaleX(0)}
 .brand{position:absolute;left:80px;top:136px;display:flex;align-items:center;gap:14px}
 .brand img{width:54px;height:54px;object-fit:contain}
 .brand span{font-weight:900;font-size:34px;letter-spacing:-.01em}
 .tag{position:absolute;right:80px;top:150px;font-family:'IBM Plex Mono',monospace;font-size:24px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.82)}
+
 .end .big{display:flex;align-items:center;gap:22px;margin-bottom:60px}
 .end .big img{width:120px;height:120px}
 .end .big span{font-weight:900;font-size:110px;letter-spacing:-.02em}
-.cta{display:inline-flex;align-items:center;gap:18px;margin-top:56px;background:var(--accent);color:#0a0a0a;border-radius:999px;padding:26px 44px;font-size:46px;font-weight:800;align-self:flex-start}
-.follow{font-family:'IBM Plex Mono',monospace;font-size:30px;letter-spacing:.12em;color:#d8d2c9;margin-top:34px}
+.cta{display:inline-flex;align-items:center;gap:18px;margin-top:52px;background:var(--accent);color:var(--ink);border-radius:999px;padding:26px 44px;font-size:46px;font-weight:800;align-self:flex-start}
+.save{display:flex;align-items:center;gap:16px;margin-top:40px;font-size:36px;font-weight:700;color:#fff}
+.save svg{flex:none}
+.follow{font-family:'IBM Plex Mono',monospace;font-size:28px;letter-spacing:.12em;color:#cfc9c0;margin-top:22px}
 </style>
 </head>
 <body>
@@ -76,41 +91,56 @@ h1{font-weight:900;letter-spacing:-.045em;line-height:.95;font-size:132px;text-w
   const { spec, beats, mark, label } = window.__REEL__;
   document.documentElement.style.setProperty("--accent", spec.accent || "#ff4d2e");
   const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  /** El título con la palabra clave en la caja del acento (la última vez que aparece). */
-  const titled = (t, hl) => {
-    const T = esc(t), H = esc(hl);
-    const at = H ? T.lastIndexOf(H) : -1;
-    return at < 0 ? T : `${T.slice(0, at)}<span class="hl">${H}</span>${T.slice(at + H.length)}`;
+  /**
+   * El título palabra por palabra (cada una con su demora) y la palabra clave
+   * (la última vez que aparece) en el bloque del acento, que se pinta cuando ya entró.
+   */
+  const titled = (t, hl, start = 0.2) => {
+    const text = String(t ?? ""), key = String(hl ?? "");
+    const at = key ? text.lastIndexOf(key) : -1;
+    let k = 0;
+    const words = (part) => part.split(/(\s+)/).map((w) => (/^\s+$/.test(w) || !w ? w : `<span class="w" style="animation-delay:${(start + 0.07 * k++).toFixed(2)}s">${esc(w)}</span>`)).join("");
+    if (at < 0) return words(text);
+    const pre = words(text.slice(0, at));
+    const mid = words(key);
+    const hd = (start + 0.07 * k + 0.05).toFixed(2);
+    return `${pre}<span class="hl" style="--hd:${hd}s">${mid}</span>${words(text.slice(at + key.length))}`;
   };
+  const bookmark = `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`;
+
   const total = beats.reduce((a, b) => a + b.dur, 0);
   let start = 0;
-  const sections = beats.map((b) => {
+  const sections = beats.map((b, i) => {
     const t0 = start;
     start += b.dur;
-    const items = (cls) => b.items.map((it, i) => `<div class="item ${cls(it)} rise d${Math.min(6, i + 3)}">${b.kind === "list" || b.kind === "stat" ? `<i>${i + 1}</i>` : ""}${esc(it.replace(/^[✕✓] /, ""))}</div>`).join("");
-    let inner;
-    if (b.kind === "end")
-      inner = `<div class="solid"></div><div class="box end">
+    const dark = !b.bg && b.kind === "punch";
+    const items = (cls) =>
+      b.items.map((it, j) => `<div class="item ${cls(it)} rise" style="animation-delay:${(0.75 + 0.3 * j).toFixed(2)}s">${b.kind === "list" || b.kind === "stat" ? `<i>${j + 1}</i>` : ""}${esc(it.replace(/^[✕✓] /, ""))}</div>`).join("");
+    let back, content;
+    if (b.kind === "end") {
+      back = `<div class="solid"></div>`;
+      content = `<div class="box end">
         <div class="big pop"><img src="${mark}" alt=""><span>SE7EN</span></div>
-        <h1 class="rise d2" style="font-size:112px">${titled(b.title, b.highlight)}</h1>
-        <div class="cta rise d4">→ ${esc(b.sub)}</div>
-        <div class="follow rise d5">Seguinos para ver más proyectos</div>
+        <h1 style="font-size:110px">${titled(b.title, b.highlight, 0.3)}</h1>
+        <div class="cta rise" style="animation-delay:.9s">→ ${esc(b.sub)}</div>
+        <div class="save rise" style="animation-delay:1.2s">${bookmark} Guardalo para cuando lo necesites</div>
+        <div class="follow rise" style="animation-delay:1.4s">Seguinos para ver más proyectos</div>
       </div>`;
-    else {
-      const bg = b.bg ? `<div class="shade"></div>` : `<div class="solid ${b.kind === "punch" ? "accent" : ""}"></div>`;
+    } else {
+      back = b.bg ? `<div class="card"></div><div class="halo"></div><div class="glow"></div>` : `<div class="solid ${dark ? "accent" : ""}"></div>`;
       const size = b.bg ? (b.kind === "hook" ? 124 : b.items.length ? 84 : 108) : b.kind === "hook" ? 140 : b.items.length ? 104 : 124;
-      inner = `${bg}<div class="box ${b.kind} ${b.bg ? "top" : ""} ${!b.bg && b.kind === "punch" ? "accent" : ""}">
-        ${b.eyebrow ? `<div class="eyebrow rise d1" style="${!b.bg && b.kind === "punch" ? "color:#0a0a0a" : ""}">${esc(b.eyebrow)}</div>` : ""}
-        <h1 class="rise d2" data-fit style="font-size:${size}px;${!b.bg && b.kind === "punch" ? "color:#0a0a0a" : ""}">${titled(b.title, b.highlight)}</h1>
-        ${b.sub ? `<p class="sub rise d3" style="${!b.bg && b.kind === "punch" ? "color:#1b1513" : ""}">${esc(b.sub)}</p>` : ""}
+      content = `<div class="box ${b.kind} ${b.bg ? "top" : ""} ${dark ? "accent" : ""}">
+        ${b.eyebrow ? `<div class="eyebrow rise" style="animation-delay:.05s;${dark ? "color:var(--ink)" : ""}">${esc(b.eyebrow)}</div>` : ""}
+        <h1 data-fit style="font-size:${size}px">${titled(b.title, b.highlight)}</h1>
+        ${b.sub ? `<p class="sub rise" style="animation-delay:.7s;${dark ? "color:#1b1513" : ""}">${esc(b.sub)}</p>` : ""}
         ${b.items.length ? `<div class="items">${items((it) => (it.startsWith("✕") ? "no" : it.startsWith("✓") ? "si" : ""))}</div>` : ""}
       </div>`;
     }
-    return { t0, t1: t0 + b.dur, html: `<section class="beat">${inner}</section>` };
+    return { t0, t1: t0 + b.dur, last: i === beats.length - 1, html: `<section class="beat"><div class="layer">${back}</div><div class="layer content">${content}</div></section>` };
   });
   document.getElementById("root").innerHTML =
     sections.map((s) => s.html).join("") +
-    `<div class="chrome"><div class="bar"><b style="animation-duration:${total}s"></b></div><div class="brand"><img src="${mark}" alt=""><span>SE7EN</span></div><div class="tag">${esc(label)}</div></div>`;
+    `<div class="chrome"><div class="bar">${beats.map(() => "<span><b></b></span>").join("")}</div><div class="brand"><img src="${mark}" alt=""><span>SE7EN</span></div><div class="tag">${esc(label)}</div></div>`;
 
   await document.fonts.ready;
   /** Títulos: del tamaño pedido para abajo hasta que entren en 4 líneas y todo entre en su caja. */
@@ -118,14 +148,16 @@ h1{font-weight:900;letter-spacing:-.045em;line-height:.95;font-size:132px;text-w
     let size = parseFloat(el.style.fontSize);
     const box = el.closest(".box");
     // El alto que ocupa lo de la caja, sin las animaciones de entrada (offsetHeight no cuenta los transform).
-    const used = () => [...box.children].reduce((h, c) => h + c.offsetHeight + parseFloat(getComputedStyle(c).marginTop), 0);
-    const fits = () => el.scrollHeight <= size * 0.95 * 4 + 10 && el.scrollWidth <= el.clientWidth + 1 && used() <= box.clientHeight;
+    const used = () => [...box.children].reduce((h, c) => h + c.offsetHeight + parseFloat(getComputedStyle(c).marginTop), 0) + parseFloat(getComputedStyle(box).paddingBottom);
+    const fits = () => el.scrollHeight <= size * 0.98 * 4 + 10 && el.scrollWidth <= el.clientWidth + 1 && used() <= box.clientHeight;
     while (!fits() && size > 64) el.style.fontSize = (size -= 4) + "px";
   }
 
   const nodes = [...document.querySelectorAll(".beat")];
-  const bar = document.querySelector(".bar b");
-  /** Deja todo como se ve en el segundo t: la escena que toca y sus animaciones en su punto. */
+  const segs = [...document.querySelectorAll(".bar b")];
+  /** Cuánto tarda el texto en irse antes del corte (salvo en el cierre). */
+  const OUT = 0.28;
+  /** Deja todo como se ve en el segundo t: la escena que toca, sus animaciones en su punto y la barra. */
   window.__seek = (t) => {
     nodes.forEach((n, i) => {
       const s = sections[i];
@@ -134,13 +166,18 @@ h1{font-weight:900;letter-spacing:-.045em;line-height:.95;font-size:132px;text-w
       for (const a of n.getAnimations({ subtree: true })) {
         a.pause();
         // El gancho ya está entero en el primer cuadro: es la tapa del reel y lo que frena el scroll.
-        a.currentTime = (Math.max(0, t - s.t0) + (i === 0 ? 2 : 0)) * 1000;
+        a.currentTime = (Math.max(0, t - s.t0) + (i === 0 ? 1.5 : 0)) * 1000;
       }
+      // La salida: el texto sube y se desvanece en los últimos instantes de la escena.
+      const content = n.querySelector(".content");
+      const left = s.t1 - t;
+      const k = on && !s.last && left < OUT ? Math.max(0, left / OUT) : 1;
+      content.style.opacity = String(k);
+      content.style.transform = k < 1 ? `translateY(${(-36 * (1 - k)).toFixed(1)}px)` : "";
     });
-    for (const a of bar.getAnimations()) {
-      a.pause();
-      a.currentTime = Math.min(t, total) * 1000;
-    }
+    sections.forEach((s, i) => {
+      segs[i].style.transform = `scaleX(${Math.min(1, Math.max(0, (t - s.t0) / (s.t1 - s.t0))).toFixed(4)})`;
+    });
   };
   window.__seek(0);
   window.__TOTAL__ = total;
