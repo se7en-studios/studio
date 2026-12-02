@@ -177,6 +177,10 @@ for (const c of casos)
     assert.equal(auto.slides.at(-1).kind, "cta", where);
     assert.equal(auto.perspective, pe.id, where);
     assert.ok(auto.caption.includes("se7en.com.ar") && captionStats(auto.caption).hashtags >= 5, where);
+    // El post de LinkedIn: completo, en su límite, con el sitio y pocos hashtags.
+    assert.ok(auto.linkedin.length > 200 && auto.linkedin.length <= 3000, `${where}: linkedin de ${auto.linkedin.length}`);
+    assert.ok(auto.linkedin.includes("se7en.com.ar") && !/undefined|null/.test(auto.linkedin), where);
+    assert.ok(captionStats(auto.linkedin).hashtags >= 3 && captionStats(auto.linkedin).hashtags <= 5, where);
     // Del sitio, sólo capturas en vivo (nada de los archivos viejos de /projects, salvo la galería).
     const refs = JSON.stringify(auto.slides).match(/"(\/projects\/[^"]+)"/g) ?? [];
     assert.ok(refs.every((r) => r.includes("/projects/gallery/")), `${where}: ${refs}`);
@@ -223,5 +227,10 @@ assert.equal(nuevo.slides[1].media, "live:phone-video|https://takefyy.com/");
 assert.equal(nuevo.slides[2].media, "/projects/gallery/apex.jpg");
 // Lo que era video sigue siendo video (y foto, foto): los nombres de archivo no cambian.
 assert.equal(isVideoRef(nuevo.slides[1].media), isVideoRef(viejo.slides[1].media));
+
+// El post de LinkedIn conserva los saltos de línea y se corta en 3.000.
+assert.equal(cleanSpec({ ...example, linkedin: "  Uno.\n\nDos.  " }).linkedin, "Uno.\n\nDos.");
+assert.equal(cleanSpec({ ...example, linkedin: "x".repeat(4000) }).linkedin.length, 3000);
+assert.ok(lintSpec(cleanSpec({ ...example, linkedin: "" })).some((a) => /LinkedIn/.test(a.text)));
 
 console.log("check-carousel: ok");
