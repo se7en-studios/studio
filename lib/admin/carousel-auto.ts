@@ -413,6 +413,7 @@ export function autoSpec(
     caption: autoCaption(p, perspective),
     linkedin: autoLinkedin(p, perspective),
     linkedinBy: p.linkedinBy ?? "franco",
+    igCollab: [],
   };
 }
 

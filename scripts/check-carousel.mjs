@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia, linkedinAuthor, reelPlan } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia, linkedinAuthor, reelPlan, cleanIgHandles, slideAltText } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -264,5 +264,15 @@ assert.ok(plan2.every((b) => b.title));
 const conVs = reelPlan(cleanSpec({ ...example, slides: [example.slides[0], { kind: "comparacion", eyebrow: "", title: "A o B.", highlight: "", lead: "", left: { label: "A", items: ["uno", "dos"] }, right: { label: "B", items: ["tres", "cuatro"] } }, example.slides.at(-1)] }));
 assert.deepEqual(conVs[1].items, ["✕ uno", "✓ tres"]);
 assert.equal(conVs[1].bg, null);
+
+// Colaboración: hasta 3 usuarios válidos, sin @, en minúscula, sin repetir.
+assert.deepEqual(cleanIgHandles("@Takefyy, @altum.sci  @takefyy @mal usuario!! @cuatro"), ["takefyy", "altum.sci", "mal"]);
+assert.deepEqual(cleanIgHandles(["@a", "b"]), ["a", "b"]);
+assert.deepEqual(cleanSpec(example).igCollab, []);
+// Texto alternativo: dice de qué slide se trata y su contenido, sin pasar los 1.000.
+const alt = slideAltText(clean, 9);
+assert.ok(alt.startsWith("Slide 10 de 11 · Se7en Studio · Altum: ") && alt.includes("Identidad boutique"), alt);
+assert.ok(slideAltText({ client: "x", slides: [{ kind: "frase", eyebrow: "", title: "y".repeat(2000), highlight: "", lead: "" }] }, 0).length <= 1000);
+assert.equal(slideAltText(clean, 99), "");
 
 console.log("check-carousel: ok");

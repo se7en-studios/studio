@@ -225,6 +225,7 @@ export async function rebuildContent(
     blank: mode === "datos",
     by: null,
   });
+  // Se conserva el color que eligió quien edita (la colaboración la conserva updateSpec).
   await updateSpec(id, c.title, { ...spec, accent: c.spec.accent });
   return { notice };
 }

@@ -5,7 +5,7 @@
 // «Programar» para un día (sale a las 18 h con la tarea diaria). Publicar puede
 // tardar (Instagram procesa los videos): el editor vuelve a llamar hasta que
 // sale o falla. Publicado, muestra el link y las métricas.
-import { CalendarClock, ExternalLink, Loader2, Send, X } from "lucide-react";
+import { CalendarClock, ExternalLink, Loader2, Send, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -17,7 +17,7 @@ import {
 } from "@/lib/admin/instagram-shared";
 import { Card, btnGhost, btnPrimary, btnSecondary, cn, input } from "../kit";
 import { Dialog, useToast } from "../overlay";
-import { approveForInstagram, cancelInstagram } from "./actions";
+import { approveForInstagram, cancelInstagram, setInstagramCollab } from "./actions";
 
 type Props = {
   carouselId: string;
@@ -27,6 +27,8 @@ type Props = {
   blocked: string | null;
   hasReel: boolean;
   pubs: IgPublication[];
+  /** Con quién se publica en colaboración (el cliente), guardado. */
+  collab: string[];
 };
 
 const tomorrow = () =>
@@ -42,6 +44,7 @@ export function InstagramCard({
   blocked,
   hasReel,
   pubs,
+  collab,
 }: Props) {
   if (!account)
     return (
@@ -55,6 +58,7 @@ export function InstagramCard({
   return (
     <Card title={`Instagram · @${account}`}>
       <div className="divide-y divide-[var(--line)]">
+        <CollabField carouselId={carouselId} initial={collab} />
         <Row
           kind="carrusel"
           carouselId={carouselId}
@@ -312,6 +316,55 @@ function Row({
           </div>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+/**
+ * En colaboración con el cliente: el post sale también en su perfil (la
+ * palanca de alcance más grande). Se guarda aparte de los textos: no pide
+ * volver a generar. La otra cuenta tiene que aceptar la invitación en Instagram.
+ */
+function CollabField({ carouselId, initial }: { carouselId: string; initial: string[] }) {
+  const [text, setText] = useState(initial.map((h) => `@${h}`).join(", "));
+  const [saved, setSaved] = useState(initial.join(","));
+  const [pending, start] = useTransition();
+  const flash = useToast();
+  const now = text
+    .split(/[\s,]+/)
+    .map((h) => h.replace(/^@/, "").toLowerCase())
+    .filter(Boolean)
+    .join(",");
+
+  function save() {
+    start(async () => {
+      const res = await setInstagramCollab(carouselId, text);
+      if (res.error || !res.handles) return flash(res.error ?? "No se pudo guardar.", "error");
+      setSaved(res.handles.join(","));
+      setText(res.handles.map((h) => `@${h}`).join(", "));
+      flash(res.handles.length ? `En colaboración con ${res.handles.map((h) => "@" + h).join(", ")}` : "Sin colaboración", "ok");
+    });
+  }
+
+  return (
+    <div className="space-y-2 p-4">
+      <label className="flex items-center gap-2 text-[13px] text-foreground" htmlFor={`collab-${carouselId}`}>
+        <Users size={14} /> En colaboración con
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={`collab-${carouselId}`}
+          className={input}
+          placeholder="@cuenta del cliente (hasta 3)"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && save()}
+        />
+        <button type="button" className={btnSecondary} onClick={save} disabled={pending || now === saved}>
+          Guardar
+        </button>
+      </div>
+      <p className="text-[11.5px] text-muted">El carrusel y el reel salen también en su perfil: es lo que más suma alcance. Tiene que aceptar la invitación en Instagram.</p>
     </div>
   );
 }
