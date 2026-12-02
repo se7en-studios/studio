@@ -17,6 +17,7 @@ import {
 } from "@/lib/admin/carousels";
 import { logEvent } from "@/lib/admin/panel";
 import { approve, cancel, disconnect } from "@/lib/admin/instagram";
+import { setIgCollab } from "@/lib/admin/carousels";
 import { todayAR, validScheduleDate, type IgPublication, type PubKind } from "@/lib/admin/instagram-shared";
 
 const ID = /^[a-z0-9-]{1,80}$/;
@@ -236,6 +237,17 @@ export async function disconnectInstagram(): Promise<{ error?: string }> {
     await disconnect();
     after(() => logEvent({ actor: me.who, kind: "contenido", text: "desconectó la cuenta de Instagram del panel" }));
     return {};
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/** Con quién se publica en colaboración en Instagram (hasta 3 cuentas). No pide volver a generar. */
+export async function setInstagramCollab(id: string, handles: string): Promise<{ handles?: string[]; error?: string }> {
+  const g = await guard(id);
+  if ("error" in g) return g;
+  try {
+    return { handles: await setIgCollab(id, handles) };
   } catch (e) {
     return { error: message(e) };
   }

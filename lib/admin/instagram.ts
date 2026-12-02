@@ -8,7 +8,7 @@
 // del lado de Instagram, así que publish() trabaja con un tiempo límite: si no
 // llega, guarda el contenedor y la próxima llamada sigue desde ahí.
 import { carouselForPublish, listCarousels } from "./carousels";
-import { carouselLabel, isExtraFile, REEL } from "./carousel-shared";
+import { carouselLabel, isExtraFile, REEL, slideAltText } from "./carousel-shared";
 import type { LeadOwner } from "./db";
 import { client, failMissing } from "./panel";
 import {
@@ -372,6 +372,8 @@ export async function publish(
       const c = await carouselForPublish(pub.carousel_id);
       if (!c) throw new Error("El carrusel ya no existe.");
       const caption = c.spec.caption.slice(0, 2200);
+      // En colaboración con el cliente: sale también en su perfil (tiene que aceptar la invitación en Instagram).
+      const collab: Record<string, string> = c.spec.igCollab?.length ? { collaborators: JSON.stringify(c.spec.igCollab) } : {};
       if (pub.kind === "reel") {
         const reel = c.files.find((f) => f.name === REEL);
         if (!reel)
@@ -385,6 +387,7 @@ export async function publish(
               video_url: reel.url,
               caption,
               share_to_feed: "true",
+              ...collab,
             },
             "POST",
           )
@@ -408,7 +411,12 @@ export async function publish(
                     video_url: f.url,
                     is_carousel_item: "true",
                   }
-                : { image_url: f.url, is_carousel_item: "true" },
+                : {
+                    image_url: f.url,
+                    is_carousel_item: "true",
+                    // El texto alternativo de la slide (accesibilidad y búsqueda en Instagram).
+                    alt_text: slideAltText(c.spec, Number.parseInt(f.name, 10) - 1),
+                  },
               "POST",
             ).then((r) => r.id),
           ),
@@ -421,7 +429,7 @@ export async function publish(
           await ig<Container>(
             account,
             `${account.ig_user_id}/media`,
-            { media_type: "CAROUSEL", children: children.join(","), caption },
+            { media_type: "CAROUSEL", children: children.join(","), caption, ...collab },
             "POST",
           )
         ).id;

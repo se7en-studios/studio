@@ -12,6 +12,7 @@ import {
   isVideoRef,
   isLiveRef,
   freshenMedia,
+  cleanIgHandles,
   liveRef,
   planSchedule,
   REEL,
@@ -141,11 +142,23 @@ export async function updateSpec(
   title: string,
   spec: CarouselSpec,
 ): Promise<boolean> {
+  // Con quién se publica en colaboración lo maneja la tarjeta de Instagram
+  // (setIgCollab): guardar los textos no lo pisa con un valor viejo del editor.
+  const current = await client()
+    .from("carousels")
+    .select("spec")
+    .eq("id", id)
+    .maybeSingle();
+  if (current.error) fail(current.error);
+  if (!current.data) return false;
+  const igCollab = cleanIgHandles(
+    (current.data.spec as { igCollab?: unknown }).igCollab,
+  );
   const { data, error } = await client()
     .from("carousels")
     .update({
       title: title.slice(0, 120),
-      spec: cleanSpec(spec),
+      spec: { ...cleanSpec(spec), igCollab },
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
@@ -153,6 +166,30 @@ export async function updateSpec(
     .maybeSingle();
   if (error) fail(error);
   return Boolean(data);
+}
+
+/**
+ * Con quién se publica en colaboración en Instagram. No toca updated_at: no es
+ * parte de lo que se dibuja, así que no pide volver a generar.
+ */
+export async function setIgCollab(
+  id: string,
+  handles: unknown,
+): Promise<string[]> {
+  const current = await client()
+    .from("carousels")
+    .select("spec")
+    .eq("id", id)
+    .maybeSingle();
+  if (current.error) fail(current.error);
+  if (!current.data) throw new Error("Ese carrusel no existe.");
+  const igCollab = cleanIgHandles(handles);
+  const { error } = await client()
+    .from("carousels")
+    .update({ spec: { ...(current.data.spec as object), igCollab } })
+    .eq("id", id);
+  if (error) fail(error);
+  return igCollab;
 }
 
 export async function setStatus(
@@ -214,7 +251,16 @@ async function removeFolder(id: string, keep: Set<string> = new Set()) {
 export async function specForRender(
   id: string,
   origin: string,
-): Promise<{ spec: CarouselSpec; files: string[]; author: { name: string; role: string; photo: string; linkedin: string } | null } | null> {
+): Promise<{
+  spec: CarouselSpec;
+  files: string[];
+  author: {
+    name: string;
+    role: string;
+    photo: string;
+    linkedin: string;
+  } | null;
+} | null> {
   const row = await getRow(id);
   if (!row) return null;
   const spec = fresh(cleanSpec(row.spec));
@@ -255,7 +301,6 @@ export async function specForRender(
       : null,
   };
 }
-
 
 /** Una URL firmada de subida por cada archivo que va a dibujar la tarea. */
 export async function renderUploadTargets(id: string, names: string[]) {

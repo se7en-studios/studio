@@ -682,6 +682,7 @@ export function Editor({
                   blocked={igBlocked}
                   hasReel={Boolean(reel)}
                   pubs={ig.pubs}
+                  collab={carousel.spec.igCollab ?? []}
                 />
               )}
               <Card title="Calendario de Contenido">

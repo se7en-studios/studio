@@ -395,6 +395,8 @@ export type CarouselSpec = {
   linkedin: string;
   /** Quién publica en LinkedIn (LINKEDIN_AUTHORS). */
   linkedinBy: LinkedinAuthorId;
+  /** Cuentas de Instagram con las que se publica en colaboración (el cliente): sale también en su perfil. Hasta 3, sin «@». */
+  igCollab: string[];
 };
 
 export type CarouselFile = {
@@ -680,6 +682,7 @@ export function cleanSpec(input: unknown): CarouselSpec {
       .trim()
       .slice(0, LINKEDIN_MAX),
     linkedinBy: isLinkedinAuthor(o.linkedinBy) ? o.linkedinBy : "franco",
+    igCollab: cleanIgHandles(o.igCollab),
   };
 }
 
@@ -930,6 +933,31 @@ export function pilotPlan(
   return jobs;
 }
 
+/**
+ * Usuarios de Instagram válidos (hasta 3, sin «@», en minúscula, sin repetir).
+ * Acepta una lista o un texto separado por comas o espacios.
+ */
+export function cleanIgHandles(v: unknown): string[] {
+  const raw = Array.isArray(v) ? v.map(String) : String(v ?? "").split(/[\s,]+/);
+  const out = raw.map((h) => h.trim().replace(/^@/, "").toLowerCase()).filter((h) => /^[a-z0-9._]{1,30}$/.test(h));
+  return [...new Set(out)].slice(0, 3);
+}
+
+/**
+ * El texto alternativo de una slide para Instagram (accesibilidad y búsqueda):
+ * lo que dice, en una o dos oraciones, sin pasar los 1.000 caracteres.
+ */
+export function slideAltText(spec: Pick<CarouselSpec, "client" | "slides">, index: number): string {
+  const s = spec.slides[index];
+  if (!s) return "";
+  const parts = [s.eyebrow, s.title, s.lead];
+  if ("items" in s && Array.isArray(s.items)) parts.push((s.items as (Item | string)[]).map((it) => (typeof it === "string" ? it : it.title)).join(", "));
+  if (s.kind === "comparacion") parts.push(`${s.left.label}: ${s.left.items.join(", ")}. ${s.right.label}: ${s.right.items.join(", ")}`);
+  if (s.kind === "cifras") parts.push(s.stats.map((x) => `${x.value} ${x.label}`).join(", "));
+  const text = parts.filter((x) => x && x.trim()).join(". ").replace(/\.\s*\./g, ".");
+  return `Slide ${index + 1} de ${spec.slides.length} · Se7en Studio${spec.client ? ` · ${spec.client}` : ""}: ${text}`.slice(0, 1000);
+}
+
 /** Lo que mira Instagram del caption: caracteres (corta en 2.200) y hashtags (corta en 30). */
 export function captionStats(caption: string) {
   return {
@@ -1068,6 +1096,7 @@ export function blankSpec(p: {
     client: p.name,
     linkedin: "",
     linkedinBy: "franco",
+    igCollab: [],
     accent: hex(p.accent, "#c9a36a"),
     url: p.url.replace(/\/+$/, ""),
     caption: "",
