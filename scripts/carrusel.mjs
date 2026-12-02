@@ -21,7 +21,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import puppeteer from "puppeteer-core";
@@ -402,7 +402,8 @@ async function renderReel(browser, spec, strips, file, tmp) {
     clips.push(f);
   }
   const list = join(tmp, "reel-fondos.txt");
-  writeFileSync(list, clips.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n"));
+  // Rutas absolutas: ffmpeg resuelve las relativas desde la carpeta de la lista (en GitHub se duplicaban).
+  writeFileSync(list, clips.map((f) => `file '${resolve(f).replace(/\\/g, "/")}'`).join("\n"));
   const bg = join(tmp, "reel-fondo.mp4");
   await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", bg]);
 
