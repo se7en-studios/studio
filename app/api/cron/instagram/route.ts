@@ -20,10 +20,18 @@ export async function GET(request: Request) {
   if (denied) return denied;
   const deadline = Date.now() + 270_000;
   try {
-    const token = await refreshTokenIfNeeded();
+    // Cada paso por su cuenta: que falle uno no frena a los otros.
+    const token = await refreshTokenIfNeeded().catch((e: unknown) => {
+      if (e instanceof PanelNotReady) throw e;
+      console.error("[cron instagram] token", e instanceof Error ? e.message : e);
+      return `error: ${e instanceof Error ? e.message : "no se pudo renovar"}`;
+    });
     if (token === "sin cuenta")
       return NextResponse.json({ skipped: "Instagram sin conectar" });
-    const published = await publishDue(deadline - 60_000);
+    const published = await publishDue(deadline - 60_000).catch((e: unknown) => {
+      console.error("[cron instagram] publicar", e instanceof Error ? e.message : e);
+      return { error: e instanceof Error ? e.message : "no se pudo publicar" };
+    });
     const metrics = await refreshMetrics(deadline);
     return NextResponse.json({ token, published, metrics });
   } catch (e) {

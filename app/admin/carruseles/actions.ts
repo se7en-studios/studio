@@ -18,7 +18,7 @@ import {
 import { logEvent } from "@/lib/admin/panel";
 import { approve, cancel, disconnect } from "@/lib/admin/instagram";
 import { setIgCollab } from "@/lib/admin/carousels";
-import { todayAR, validScheduleDate, type IgPublication, type PubKind } from "@/lib/admin/instagram-shared";
+import { todayAR, hourAR, validScheduleDate, type IgPublication, type PubKind } from "@/lib/admin/instagram-shared";
 
 const ID = /^[a-z0-9-]{1,80}$/;
 const message = (e: unknown) =>
@@ -206,6 +206,7 @@ export async function approveForInstagram(id: string, kind: PubKind, date: strin
   if ("error" in g) return g;
   if (kind !== "carrusel" && kind !== "reel") return { error: "Tipo inválido." };
   if (date !== null && !validScheduleDate(date, todayAR())) return { error: "Elegí una fecha de hoy en adelante." };
+  if (date === todayAR() && hourAR() >= 18) return { error: "Ya pasaron las 18 h y la tarea de hoy corrió: elegí mañana." };
   try {
     const pub = await approve(id, kind, date, g.me.who);
     const what = kind === "reel" ? "el reel" : "el carrusel";

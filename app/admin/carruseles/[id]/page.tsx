@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { panelSession } from "@/lib/admin/auth";
 import type { Carousel } from "@/lib/admin/carousel-shared";
-import { dispatchMissing, getCarousel, projectMedia, signRefs, studioMedia } from "@/lib/admin/carousels";
+import { isStuck, dispatchMissing, getCarousel, projectMedia, signRefs, studioMedia } from "@/lib/admin/carousels";
 import { STUDIO_SLUG } from "@/lib/admin/carousel-shared";
 import { getProject, PanelNotReady } from "@/lib/admin/panel";
 import { aiMissing } from "@/lib/admin/carousel-ai";
@@ -46,16 +46,20 @@ export default async function CarruselPage({ params }: { params: Promise<{ id: s
     readFile(join(process.cwd(), "scripts", "carrusel", "plantilla.html"), "utf8").catch(() => null),
   ]);
 
+  const stuck = isStuck(carousel);
+
   return (
     <Editor
       // Que el editor arranque de cero si el carrusel cambia por fuera (otra pestaña, la tarea de GitHub).
-      key={`${carousel.id}-${carousel.updated_at}-${carousel.status}`}
+      // Por carrusel: lo que cambia en el servidor lo toma el editor si no hay cambios sin guardar (no se remonta y no se pierde nada).
+      key={carousel.id}
       carousel={carousel}
       projectName={project?.name ?? (carousel.project_slug === STUDIO_SLUG ? "Se7en" : carousel.project_slug)}
       photos={photos}
       library={library}
       template={template}
       canGenerate={!dispatchMissing()}
+      stuck={stuck}
       ig={ig}
       ai={!aiMissing()}
     />

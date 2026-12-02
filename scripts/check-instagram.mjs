@@ -32,10 +32,13 @@ const due = duePublications(
     { id: "d", status: "publicado", scheduled_for: "2026-12-01" },
     { id: "e", status: "programado", scheduled_for: null },
     { id: "f", status: "error", scheduled_for: "2026-12-09" },
+    { id: "g", status: "error", scheduled_for: "2026-12-07" },
+    { id: "h", status: "error", scheduled_for: null },
   ],
   hoy,
 );
-assert.deepEqual(due.map((p) => p.id), ["a", "c"]);
+// f falló ayer: se reintenta; g es de hace más de dos días y h era «publicar ya» (lo reintenta la persona).
+assert.deepEqual(due.map((p) => p.id), ["a", "c", "f"]);
 
 // Fechas para programar: de hoy en adelante, bien escritas.
 assert.equal(validScheduleDate("2026-12-10", hoy), true);

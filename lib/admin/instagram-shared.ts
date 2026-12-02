@@ -124,9 +124,20 @@ export function duePublications<
       p.status === "publicando" ||
       (p.status === "programado" &&
         p.scheduled_for !== null &&
-        p.scheduled_for <= today),
+        p.scheduled_for <= today) ||
+      // Lo programado que falló se reintenta en las tareas de los dos días siguientes (un corte de Instagram no lo pierde).
+      (p.status === "error" &&
+        p.scheduled_for !== null &&
+        p.scheduled_for <= today &&
+        p.scheduled_for >= daysBefore(today, 2)),
   );
 }
+
+const daysBefore = (day: string, n: number) =>
+  new Date(Date.parse(`${day}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+/** La hora en Argentina (0–23): pasadas las 18 la tarea de hoy ya corrió. */
+export const hourAR = () => new Date(Date.now() - 3 * 3600_000).getUTCHours();
 
 /** Una fecha YYYY-MM-DD válida, de hoy en adelante. */
 export function validScheduleDate(date: string, today: string): boolean {
