@@ -10,6 +10,7 @@ import {
   isVideo,
   isVideoRef,
   isLiveRef,
+  freshenMedia,
   liveRef,
   planSchedule,
   REEL,
@@ -57,6 +58,32 @@ export async function listCarousels(): Promise<Omit<Carousel, "files">[]> {
 }
 
 /** Un carrusel con una URL firmada por archivo, o null si no existe. */
+/**
+ * Las capturas y videos guardados del sitio de cada caso (/public/projects),
+ * con su equivalente en vivo del mismo sitio y dispositivo. Son de cuando se
+ * grabaron (pueden mostrar una versión vieja): los carruseles que todavía los
+ * usan pasan a sacarlos en vivo al abrirse y al generarse.
+ */
+const STALE_SITE_MEDIA = new Map<string, string>(
+  cases.flatMap((c) =>
+    (
+      [
+        [c.image, liveRef("browser", false, c.url)],
+        [c.video?.mp4, liveRef("browser", true, c.url)],
+        [c.video?.webm, liveRef("browser", true, c.url)],
+        [c.screens?.tablet, liveRef("browser", false, c.url)],
+        [c.screens?.mobile, liveRef("phone", false, c.url)],
+        [c.screenVideos?.tablet?.mp4, liveRef("browser", true, c.url)],
+        [c.screenVideos?.mobile?.mp4, liveRef("phone", true, c.url)],
+        [c.screenVideos?.mobile?.webm, liveRef("phone", true, c.url)],
+      ] as [string | undefined, string][]
+    ).filter((e): e is [string, string] => Boolean(e[0])),
+  ),
+);
+
+/** El spec con lo viejo del sitio cambiado por lo en vivo. */
+const fresh = <T extends { slides: CarouselSpec["slides"] }>(spec: T): T => freshenMedia(spec, STALE_SITE_MEDIA);
+
 export async function getCarousel(id: string): Promise<Carousel | null> {
   const { data, error } = await client()
     .from("carousels")
@@ -65,7 +92,8 @@ export async function getCarousel(id: string): Promise<Carousel | null> {
     .maybeSingle();
   if (error) fail(error);
   if (!data) return null;
-  return (await withUrls([data as Row]))[0];
+  const row = data as Row;
+  return (await withUrls([{ ...row, spec: fresh(row.spec) }]))[0];
 }
 
 /** La fila cruda (rutas de Storage, sin firmar), para el script y el pase a Contenido. */
@@ -184,7 +212,7 @@ export async function specForRender(
 ): Promise<{ spec: CarouselSpec; files: string[] } | null> {
   const row = await getRow(id);
   if (!row) return null;
-  const spec = cleanSpec(row.spec);
+  const spec = fresh(cleanSpec(row.spec));
   const refs = new Set<string>();
   const walk = (v: unknown) => {
     if (typeof v === "string" && v.startsWith("panel:")) refs.add(v.slice(6));

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -202,5 +202,26 @@ assert.equal(isVideo(foto("live:phone-video")), true);
 assert.equal(cleanMedia("live:phone-video|https://takefyy.com/"), "live:phone-video|https://takefyy.com/");
 assert.equal(cleanImage("live:phone-video"), null);
 assert.equal(cleanSlide({ kind: "portada", ...base, title: "x", page: { path: "/" }, bg: "live:browser" }, 1).bg, "live:browser");
+
+// Carruseles viejos: lo guardado del sitio pasa a en vivo; la galería, los textos y las rutas del sitio no se tocan.
+const viejo = {
+  slides: [
+    { kind: "portada", title: "/projects/takefyy.jpg", bg: "/projects/takefyy.jpg", page: { path: "/projects/takefyy.jpg" } },
+    { kind: "foto", media: "/projects/videos/takefyy-m.mp4" },
+    { kind: "foto", media: "/projects/gallery/apex.jpg" },
+  ],
+};
+const stale = new Map([
+  ["/projects/takefyy.jpg", liveRef("browser", false, "https://takefyy.com/")],
+  ["/projects/videos/takefyy-m.mp4", liveRef("phone", true, "https://takefyy.com/")],
+]);
+const nuevo = freshenMedia(viejo, stale);
+assert.equal(nuevo.slides[0].bg, "live:browser|https://takefyy.com/");
+assert.equal(nuevo.slides[0].title, "/projects/takefyy.jpg");
+assert.equal(nuevo.slides[0].page.path, "/projects/takefyy.jpg");
+assert.equal(nuevo.slides[1].media, "live:phone-video|https://takefyy.com/");
+assert.equal(nuevo.slides[2].media, "/projects/gallery/apex.jpg");
+// Lo que era video sigue siendo video (y foto, foto): los nombres de archivo no cambian.
+assert.equal(isVideoRef(nuevo.slides[1].media), isVideoRef(viejo.slides[1].media));
 
 console.log("check-carousel: ok");

@@ -71,6 +71,25 @@ export const isLiveRef = (v: string | null | undefined) => Boolean(v && LIVE_RE.
 export function liveRef(device: "phone" | "browser", video = false, url?: string): MediaRef {
   return `live:${device}${video ? "-video" : ""}${url ? `|${url}` : ""}`;
 }
+/** Los campos de una slide que llevan foto o video. */
+const MEDIA_FIELDS = new Set(["image", "media", "bg", "logo", "photo"]);
+
+/**
+ * Cambia en las slides cada foto o video guardado de un sitio por su versión
+ * en vivo (`stale`: ruta guardada → live:…), para que los carruseles armados
+ * antes de las capturas en vivo tampoco muestren versiones viejas. Lo demás
+ * (galería, archivos subidos) queda igual.
+ */
+export function freshenMedia<T extends { slides: Slide[] }>(spec: T, stale: Map<string, string>): T {
+  const walk = (v: unknown, key = ""): unknown => {
+    if (typeof v === "string") return MEDIA_FIELDS.has(key) ? (stale.get(v) ?? v) : v;
+    if (Array.isArray(v)) return v.map((x) => walk(x));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    return v;
+  };
+  return { ...spec, slides: walk(spec.slides) as Slide[] };
+}
+
 export function parseLive(v: string): { device: "phone" | "browser"; video: boolean; url: string | null } | null {
   const m = LIVE_RE.exec(v);
   return m ? { device: m[1] as "phone" | "browser", video: Boolean(m[2]), url: m[3] ?? null } : null;
