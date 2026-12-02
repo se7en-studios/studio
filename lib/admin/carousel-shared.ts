@@ -904,6 +904,8 @@ export function pilotPlan(
   }[],
   perRun: number,
   scores: Partial<Record<string, number>> = {},
+  /** Sin IA no hay temas libres: sólo perspectivas de proyectos (se arman con sus datos). */
+  withIdeas = true,
 ): PilotJob[] {
   const persp = missingPerspectives(
     slugs,
@@ -918,7 +920,7 @@ export function pilotPlan(
     .filter((c) => isFormat(c.spec.format))
     .map((c) => ({ format: c.spec.format, topic: c.spec.topic }));
   const ideas: { format: FormatId; topic: string }[] = [];
-  for (let k = 0; k < perRun; k++) {
+  for (let k = 0; withIdeas && k < perRun; k++) {
     const idea = nextStudioIdea([...done, ...ideas], scores);
     if (!idea) break;
     ideas.push(idea);

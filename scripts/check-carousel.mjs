@@ -152,6 +152,9 @@ assert.equal(soloTemas.length, 2);
 assert.ok(soloTemas.every((j) => "format" in j));
 assert.notEqual(soloTemas[0].topic, soloTemas[1].topic);
 assert.deepEqual(pilotPlan([], todos.map((t) => ({ project_slug: "se7en", spec: t })), 2), []);
+// Sin IA: sólo perspectivas, y si no quedan, nada.
+assert.deepEqual(pilotPlan(["a", "b"], [], 2, {}, false), [{ slug: "a", perspective: "caso" }, { slug: "a", perspective: "cliente" }]);
+assert.deepEqual(pilotPlan(["a"], sinCasos, 2, {}, false), []);
 
 // Sin IA, con la ficha del portfolio: los 8 casos en las 6 perspectivas salen
 // válidos, sin avisos de calidad y sin slides vacías (lo que se veía en blanco).

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiMissing } from "@/lib/admin/carousel-ai";
 import { createDraft, pilotOn } from "@/lib/admin/carousel-draft";
 import { pilotPlan } from "@/lib/admin/carousel-shared";
 import { listCarousels, scheduleAllReady } from "@/lib/admin/carousels";
@@ -36,6 +37,8 @@ export async function GET(request: Request) {
     existing,
     PER_RUN,
     scores,
+    // Sin clave de Anthropic, gratis: sólo carruseles de proyectos armados con sus datos.
+    !aiMissing(),
   );
 
   // En paralelo: cada uno tarda 1-2 minutos leyendo el sitio y la función corta a los 5.
