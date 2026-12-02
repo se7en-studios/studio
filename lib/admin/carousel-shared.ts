@@ -417,6 +417,8 @@ export type Carousel = {
   created_at: string;
   updated_at: string;
   generated_at: string | null;
+  /** Cuándo se pidió la última generación (para darla por trabada si no termina). */
+  requested_at: string | null;
   content_post_id: string | null;
 };
 

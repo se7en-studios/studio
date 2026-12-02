@@ -12,6 +12,7 @@ import {
   PUBLISH_HOUR_AR,
   pubScore,
   todayAR,
+  hourAR,
   type IgPublication,
   type PubKind,
 } from "@/lib/admin/instagram-shared";
@@ -234,11 +235,31 @@ function Row({
     );
   }
 
-  if (busy || pub?.status === "publicando")
+  if (busy)
     return (
       <div className="flex items-center gap-2 p-4 text-[13px] text-amber-200">
         <Loader2 size={14} className="animate-spin" /> Publicando {what}…
         Instagram procesa los videos: puede tardar unos minutos.
+      </div>
+    );
+
+  // Quedó a medio publicar y nadie lo está empujando: se puede seguir o sacar.
+  if (pub?.status === "publicando")
+    return (
+      <div className="space-y-3 p-4">
+        {title}
+        <p className="text-[12.5px] text-amber-200">
+          Quedó a medio publicar (Instagram estaba procesando). La tarea de las{" "}
+          {PUBLISH_HOUR_AR} lo sigue sola, o seguilo ahora.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={btnPrimary} onClick={() => void publishNow(pub.id)}>
+            <Send size={14} /> Reintentar
+          </button>
+          <button className={btnSecondary} onClick={unschedule}>
+            <X size={14} /> Sacar de la cola
+          </button>
+        </div>
       </div>
     );
 
@@ -265,7 +286,7 @@ function Row({
           <input
             type="date"
             className={cn(input, "w-auto")}
-            min={todayAR()}
+            min={hourAR() >= 18 ? tomorrow() : todayAR()}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             aria-label={`Día para publicar ${what}`}

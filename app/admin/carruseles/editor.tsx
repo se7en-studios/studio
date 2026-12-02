@@ -84,6 +84,8 @@ type Props = {
   ig: { account: string | null; pubs: IgPublication[] } | null;
   /** Si está la IA (ANTHROPIC_API_KEY) para rehacer el contenido. */
   ai: boolean;
+  /** La generación quedó trabada (la tarea de GitHub no terminó ni avisó): se puede volver a pedir. */
+  stuck: boolean;
 };
 /** Lo que necesitan los campos de foto/video: vistas previas, subir y el material del proyecto. */
 type Media = {
@@ -178,6 +180,7 @@ export function Editor({
   canGenerate,
   ig,
   ai,
+  stuck,
 }: Props) {
   const [title, setTitle] = useState(carousel.title);
   const [spec, setSpec] = useState<CarouselSpec>(carousel.spec);
@@ -190,7 +193,16 @@ export function Editor({
   const flash = useToast();
   const router = useRouter();
   const working =
-    carousel.status === "en_cola" || carousel.status === "generando";
+    !stuck && (carousel.status === "en_cola" || carousel.status === "generando");
+
+  // Lo que cambió en el servidor (la tarea terminó, el otro guardó, «Rehacer»):
+  // se toma sólo si no hay cambios sin guardar, para no pisar lo que se está escribiendo.
+  const [seen, setSeen] = useState(carousel.updated_at);
+  if (seen !== carousel.updated_at && !dirty) {
+    setSeen(carousel.updated_at);
+    setSpec(carousel.spec);
+    setTitle(carousel.title);
+  }
   // Vista previa en vivo: cada foto/video como URL que el navegador pueda cargar.
   const resolve = (ref: string) =>
     ref.startsWith("panel:")
@@ -387,6 +399,11 @@ export function Editor({
             ? "Esperando que arranque la tarea de GitHub…"
             : "Dibujando las slides y los videos…"}{" "}
           Tarda entre 3 y 5 minutos; esta página se actualiza sola.
+        </p>
+      )}
+      {stuck && (
+        <p className="rounded-xl border border-amber-400/30 bg-amber-400/[0.05] px-4 py-3 text-[13px] text-amber-200">
+          La generación no terminó: la tarea de GitHub se cortó sin avisar. Volvé a generar.
         </p>
       )}
       {carousel.status === "error" && carousel.error && (

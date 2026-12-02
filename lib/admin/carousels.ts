@@ -27,7 +27,7 @@ import {
 } from "./carousel-shared";
 
 const COLUMNS =
-  "id, project_slug, title, status, spec, files, error, created_at, updated_at, generated_at, content_post_id";
+  "id, project_slug, title, status, spec, files, error, created_at, updated_at, generated_at, requested_at, content_post_id";
 export const NOT_READY = "Falta correr supabase/carousel.sql en Supabase.";
 const fail = failMissing(NOT_READY);
 
@@ -55,7 +55,7 @@ export async function listCarousels(): Promise<Omit<Carousel, "files">[]> {
   const { data, error } = await client()
     .from("carousels")
     .select(
-      "id, project_slug, title, status, spec, error, created_at, updated_at, generated_at, content_post_id",
+      "id, project_slug, title, status, spec, error, created_at, updated_at, generated_at, requested_at, content_post_id",
     )
     .order("updated_at", { ascending: false });
   if (error) fail(error);
@@ -197,11 +197,9 @@ export async function setStatus(
   status: CarouselStatus,
   err: string | null = null,
 ) {
-  const patch: Record<string, unknown> = {
-    status,
-    error: err,
-    updated_at: new Date().toISOString(),
-  };
+  // Sin tocar updated_at: es «cuándo se editó». Si un cambio de estado lo moviera,
+  // el editor creería que hubo cambios después de generar (y lo remontaría).
+  const patch: Record<string, unknown> = { status, error: err };
   if (status === "en_cola") patch.requested_at = new Date().toISOString();
   const { error } = await client().from("carousels").update(patch).eq("id", id);
   if (error) fail(error);
@@ -215,6 +213,13 @@ export async function removeCarousel(id: string): Promise<string | null> {
   if (!row.content_post_id) await removeFolder(id);
   const { error } = await client().from("carousels").delete().eq("id", id);
   if (error) fail(error);
+  // Lo que estaba en la cola de Instagram y no salió, se va con el carrusel
+  // (lo publicado queda: es el registro de sus métricas). Sin la tabla, nada.
+  await client()
+    .from("ig_publications")
+    .delete()
+    .eq("carousel_id", id)
+    .neq("status", "publicado");
   return row.title;
 }
 
@@ -333,8 +338,12 @@ export async function saveRender(
 ) {
   const row = await getRow(id);
   if (!row) throw new Error("Ese carrusel no existe.");
-  const want = cleanSpec(row.spec).slides.map(slideFileName);
   const byName = new Map(uploaded.map((u) => [u.name, u]));
+  // Las slides que dibujó la tarea (01, 02…, seguidas), no las del spec de ahora:
+  // si se editó mientras se generaba, los archivos son de la versión que se generó.
+  const want = [...byName.keys()].filter((n) => /^\d{2}\./.test(n)).sort();
+  if (want.length < 3 || want.some((n, i) => Number.parseInt(n, 10) !== i + 1))
+    throw new Error("Faltan slides en lo que subió la tarea.");
   const files: StoredFile[] = [];
   for (const name of want) {
     const u = byName.get(name);
@@ -361,15 +370,15 @@ export async function saveRender(
         mime,
       });
   }
-  const now = new Date().toISOString();
+  // «Generado» = cuando se pidió la generación (ahí se tomaron los textos): lo
+  // que se guarde después queda como cambio sin generar. updated_at no se toca.
   const { error } = await client()
     .from("carousels")
     .update({
       files,
       status: "listo",
       error: null,
-      generated_at: now,
-      updated_at: now,
+      generated_at: row.requested_at ?? new Date().toISOString(),
     })
     .eq("id", id);
   if (error) fail(error);
@@ -643,12 +652,29 @@ export async function scheduleAllReady(
   return done;
 }
 
-/** Los ids de los carruseles cuya última generación falló. */
+/** Cuánto puede tardar una generación antes de darla por trabada (la tarea corta a los 25 min). */
+export const STUCK_MINUTES = 30;
+
+/** Trabada: en cola o generando hace más de lo que puede durar la tarea de GitHub. */
+export function isStuck(c: Pick<Carousel, "status" | "requested_at" | "updated_at">) {
+  return (
+    (c.status === "en_cola" || c.status === "generando") &&
+    Date.now() - Date.parse(c.requested_at ?? c.updated_at) > STUCK_MINUTES * 60_000
+  );
+}
+
+/**
+ * Los ids de los carruseles para volver a generar: los que fallaron y los que
+ * quedaron trabados en cola o generando (la tarea de GitHub se cortó sin avisar).
+ */
 export async function failedIds(): Promise<string[]> {
+  const stale = new Date(Date.now() - STUCK_MINUTES * 60_000).toISOString();
   const { data, error } = await client()
     .from("carousels")
     .select("id")
-    .eq("status", "error");
+    .or(
+      `status.eq.error,and(status.in.(en_cola,generando),requested_at.lt.${stale})`,
+    );
   if (error) fail(error);
   return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }

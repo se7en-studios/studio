@@ -271,6 +271,11 @@ export async function approve(
   const prev = await getPublication(id);
   if (prev?.status === "publicado")
     throw new Error("Ya está publicado en Instagram.");
+  // Que se pueda publicar de verdad: generado, y con reel si es el reel.
+  const c = await carouselForPublish(carouselId);
+  if (!c) throw new Error("El carrusel ya no existe.");
+  if (kind === "reel" && !c.files.some((f) => f.name === REEL))
+    throw new Error("Este carrusel no tiene reel: volvé a generarlo.");
   const row = {
     id,
     carousel_id: carouselId,
@@ -280,6 +285,9 @@ export async function approve(
     approved_by: by,
     approved_at: new Date().toISOString(),
     error: null,
+    // Se arranca de cero: nada de contenedores ni candados de un intento anterior.
+    container_id: null,
+    ig_media_id: null,
   };
   const { data, error } = await client()
     .from("ig_publications")
@@ -360,6 +368,21 @@ export async function publish(
   await patch(id, { status: "publicando", error: null });
   try {
     let container = pub.container_id;
+    // Los hijos del carrusel ya creados en un intento anterior («kids:id1,id2…»): se reusan si siguen vivos.
+    let kids: string[] | null = null;
+    if (container?.startsWith("kids:")) {
+      kids = container.slice(5).split(",").filter(Boolean);
+      container = null;
+      const states = await Promise.all(
+        kids.map((k) =>
+          ig<Status>(account, k, { fields: "status_code" })
+            .then((s) => s.status_code)
+            .catch(() => "EXPIRED" as const),
+        ),
+      );
+      if (!kids.length || states.some((s) => s === "EXPIRED" || s === "ERROR"))
+        kids = null;
+    }
     if (container) {
       // Un contenedor viejo puede haber vencido: se arranca de nuevo.
       const s = await ig<Status>(account, container, {
@@ -400,7 +423,7 @@ export async function publish(
           );
         if (slides.length < 2 || slides.length > 20)
           throw new Error("Un carrusel de Instagram lleva de 2 a 20 archivos.");
-        const children = await Promise.all(
+        const children = kids ?? await Promise.all(
           slides.map((f) =>
             ig<Container>(
               account,
@@ -421,10 +444,10 @@ export async function publish(
             ).then((r) => r.id),
           ),
         );
-        if (!(await waitFinished(account, children, deadline))) {
-          // Los hijos siguen procesándose: la próxima vez se crean de nuevo (Instagram los copia rápido si ya los tiene).
-          return { ...pub, status: "publicando" };
-        }
+        // Guardados enseguida: si Instagram tarda, el próximo intento sigue con estos en vez de crear otros.
+        if (!kids) await patch(id, { container_id: `kids:${children.join(",")}` });
+        if (!(await waitFinished(account, children, deadline)))
+          return (await getPublication(id))!;
         container = (
           await ig<Container>(
             account,
@@ -438,6 +461,20 @@ export async function publish(
     }
     if (!(await waitFinished(account, [container], deadline)))
       return (await getPublication(id))!;
+    // Candado: si el panel y la tarea diaria llegan juntos, publica uno solo (si no, sale dos veces).
+    // Un candado de más de 10 min es de un intento que se cortó.
+    const now = Date.now();
+    const { data: claimed, error: claimError } = await client()
+      .from("ig_publications")
+      .update({ ig_media_id: `claim:${new Date(now).toISOString()}` })
+      .eq("id", id)
+      .neq("status", "publicado")
+      .or(
+        `ig_media_id.is.null,ig_media_id.lt."claim:${new Date(now - 10 * 60_000).toISOString()}"`,
+      )
+      .select("id");
+    if (claimError) fail(claimError);
+    if (!claimed?.length) return (await getPublication(id))!;
     const published = await ig<Container>(
       account,
       `${account.ig_user_id}/media_publish`,
