@@ -76,6 +76,16 @@ export async function notifyNewLead(
   if (!res.ok) console.error("[avisos] pedido nuevo:", res.error);
 }
 
+/** Aviso a los dos (tema compartido). Nunca rompe lo que se estaba haciendo: si falla, queda en el log. */
+export async function notifyTeam(
+  notice: Notice,
+  priority: 1 | 2 | 3 | 4 | 5 = 3,
+): Promise<void> {
+  if (!notificationsConfigured()) return;
+  const res = await notify(notice, priority);
+  if (!res.ok) console.error("[avisos]", res.error);
+}
+
 const recent = new Map<string, number>();
 const THROTTLE_MS = 60_000;
 

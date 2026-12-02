@@ -504,14 +504,16 @@ export async function publish(
 /** Lo que le toca a la tarea diaria: publica lo de hoy (y lo que quedó a medio camino) hasta el límite. */
 export async function publishDue(deadline: number) {
   const due = duePublications(await listPublications(), todayAR());
-  const out: { id: string; status: string; error?: string }[] = [];
+  const out: { id: string; carousel: string; kind: PubKind; status: string; error?: string }[] = [];
   for (const p of due) {
     if (Date.now() > deadline - 20_000) break;
     try {
-      out.push({ id: p.id, status: (await publish(p.id, deadline)).status });
+      out.push({ id: p.id, carousel: p.carousel_id, kind: p.kind, status: (await publish(p.id, deadline)).status });
     } catch (e) {
       out.push({
         id: p.id,
+        carousel: p.carousel_id,
+        kind: p.kind,
         status: "error",
         error: e instanceof Error ? e.message : String(e),
       });

@@ -4,6 +4,7 @@ import { pilotPlan } from "@/lib/admin/carousel-shared";
 import { listCarousels, scheduleAllReady } from "@/lib/admin/carousels";
 import { authorizeCron } from "@/lib/admin/cron";
 import { formatScores } from "@/lib/admin/instagram";
+import { notifyTeam } from "@/lib/admin/notify";
 import { caseProjects, listProjects } from "@/lib/admin/panel";
 
 // Piloto automático de los carruseles (vercel.json: una vez por día). Apagado
@@ -62,11 +63,28 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json({
-    drafted: drafted
-      .filter((d) => d.status === "fulfilled")
-      .map((d) => (d as PromiseFulfilledResult<{ title: string }>).value.title),
-    errors,
-    scheduled,
-  });
+  const titles = drafted
+    .filter((d) => d.status === "fulfilled")
+    .map((d) => (d as PromiseFulfilledResult<{ title: string }>).value.title);
+  if (titles.length || errors.length)
+    await notifyTeam(
+      {
+        title: titles.length
+          ? `Piloto: ${titles.length} carrusel${titles.length > 1 ? "es" : ""} nuevo${titles.length > 1 ? "s" : ""}`
+          : "Piloto: no pudo armar carruseles",
+        message: [
+          ...titles,
+          ...errors.map((e) => `Falló: ${e}`),
+          titles.length ? "Se están generando: cuando estén, revisalos y aprobalos." : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+          .slice(0, 900),
+        path: "/admin/carruseles",
+        tags: [titles.length ? "robot" : "warning"],
+      },
+      errors.length && !titles.length ? 4 : 3,
+    );
+
+  return NextResponse.json({ drafted: titles, errors, scheduled });
 }

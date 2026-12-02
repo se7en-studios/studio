@@ -5,6 +5,7 @@ import {
   refreshMetrics,
   refreshTokenIfNeeded,
 } from "@/lib/admin/instagram";
+import { notifyTeam } from "@/lib/admin/notify";
 import { PanelNotReady } from "@/lib/admin/panel";
 
 // Instagram, una vez por día (vercel.json: 21:00 UTC, las 18 h en Argentina):
@@ -32,6 +33,18 @@ export async function GET(request: Request) {
       console.error("[cron instagram] publicar", e instanceof Error ? e.message : e);
       return { error: e instanceof Error ? e.message : "no se pudo publicar" };
     });
+    // Aviso al celular de lo que salió y de lo que no.
+    if (Array.isArray(published))
+      for (const p of published) {
+        if (p.status !== "publicado" && p.status !== "error") continue;
+        const what = p.kind === "reel" ? "el reel" : "el carrusel";
+        await notifyTeam(
+          p.status === "publicado"
+            ? { title: `Instagram: salió ${what}`, message: "Ya está publicado. Las métricas llegan en uno o dos días.", path: `/admin/carruseles/${p.carousel}`, tags: ["tada"] }
+            : { title: `Instagram: no salió ${what}`, message: `${p.error ?? "Falló la publicación."} Se reintenta mañana, o reintentalo desde el panel.`, path: `/admin/carruseles/${p.carousel}`, tags: ["warning"] },
+          p.status === "publicado" ? 3 : 4,
+        );
+      }
     const metrics = await refreshMetrics(deadline);
     return NextResponse.json({ token, published, metrics });
   } catch (e) {

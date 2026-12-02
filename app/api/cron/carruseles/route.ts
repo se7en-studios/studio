@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import { renderUploadTargets, saveRender, setStatus, specForRender } from "@/lib/admin/carousels";
+import { after, NextResponse } from "next/server";
+import { getCarousel, renderUploadTargets, saveRender, setStatus, specForRender } from "@/lib/admin/carousels";
+import { notifyTeam } from "@/lib/admin/notify";
 import { authorizeGithubJob } from "@/lib/admin/cron";
 import { PanelNotReady } from "@/lib/admin/panel";
 
@@ -19,6 +20,18 @@ const authorize = (request: Request) =>
 const ID = /^[a-z0-9-]{1,80}$/;
 // Las slides (01.png, 02.mp4…) y el reel del carrusel.
 const NAME = /^(\d{2}\.(jpg|png|mp4)|reel\.mp4|linkedin\.pdf)$/;
+
+/** Aviso al celular: listo para revisar, o falló. */
+async function tell(id: string, ok: boolean) {
+  const c = await getCarousel(id).catch(() => null);
+  const title = c?.title ?? "Carrusel";
+  await notifyTeam(
+    ok
+      ? { title: `Carrusel listo: ${title}`, message: "Ya están las slides: revisalo y aprobalo para Instagram.", path: `/admin/carruseles/${id}`, tags: ["art"] }
+      : { title: `Falló el carrusel: ${title}`, message: c?.error ?? "La generación falló: volvé a generar.", path: `/admin/carruseles/${id}`, tags: ["warning"] },
+    ok ? 3 : 4,
+  );
+}
 
 function errorResponse(e: unknown) {
   if (e instanceof PanelNotReady) return NextResponse.json({ error: e.message }, { status: 503 });
@@ -67,10 +80,12 @@ export async function POST(request: Request) {
         if (!files.length || !files.every((f) => NAME.test(f.name)))
           return NextResponse.json({ error: "Archivos inválidos." }, { status: 400 });
         await saveRender(id, files);
+        after(() => tell(id, true));
         return NextResponse.json({ ok: true });
       }
       case "error":
         await setStatus(id, "error", String(body.message ?? "La tarea falló.").slice(0, 500));
+        after(() => tell(id, false));
         return NextResponse.json({ ok: true });
       default:
         return NextResponse.json({ error: "Paso desconocido." }, { status: 400 });
