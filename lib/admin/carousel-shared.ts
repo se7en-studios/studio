@@ -393,6 +393,8 @@ export type CarouselSpec = {
   caption: string;
   /** El post para LinkedIn (otro tono que el de Instagram). Va con el PDF de las slides. */
   linkedin: string;
+  /** Quién publica en LinkedIn (LINKEDIN_AUTHORS). */
+  linkedinBy: LinkedinAuthorId;
 };
 
 export type CarouselFile = {
@@ -677,6 +679,7 @@ export function cleanSpec(input: unknown): CarouselSpec {
     linkedin: String(o.linkedin ?? "")
       .trim()
       .slice(0, LINKEDIN_MAX),
+    linkedinBy: isLinkedinAuthor(o.linkedinBy) ? o.linkedinBy : "franco",
   };
 }
 
@@ -939,6 +942,23 @@ export function captionStats(caption: string) {
 export const REEL = "reel.mp4";
 /** El documento para LinkedIn: las slides en un PDF (en LinkedIn los carruseles son documentos). */
 export const LINKEDIN_PDF = "linkedin.pdf";
+/**
+ * Quién publica el carrusel en LinkedIn, desde su perfil personal: su firma va
+ * en cada slide del PDF y el post se escribe en su voz. `team` es su id en
+ * data/team.ts (foto, rol y link de LinkedIn); `about` es lo que hace en el
+ * estudio, para la IA.
+ */
+export const LINKEDIN_AUTHORS = [
+  { id: "franco", name: "Franco Riquero", short: "Franco", team: "founder-01", about: "fundador de Se7en Studio, a cargo del desarrollo (arquitectura, base de datos, backend y frontend)" },
+  { id: "federico", name: "Federico Martín", short: "Fede", team: "founder-02", about: "fundador de Se7en Studio, a cargo de producto y diseño (interfaz, tipografía, animación e IA)" },
+] as const;
+export type LinkedinAuthorId = (typeof LINKEDIN_AUTHORS)[number]["id"];
+export const isLinkedinAuthor = (v: unknown): v is LinkedinAuthorId => LINKEDIN_AUTHORS.some((a) => a.id === v);
+/** Quién publica y su socio (para nombrarlo en el post). */
+export function linkedinAuthor(id: unknown) {
+  const me = LINKEDIN_AUTHORS.find((a) => a.id === id) ?? LINKEDIN_AUTHORS[0];
+  return { me, partner: LINKEDIN_AUTHORS.find((a) => a.id !== me.id)! };
+}
 /** LinkedIn corta los posts en 3.000 caracteres. */
 export const LINKEDIN_MAX = 3000;
 /** Los archivos que salen con el carrusel pero no son una slide (no van al carrusel de Instagram). */
@@ -968,6 +988,7 @@ export function blankSpec(p: {
     topic: "",
     client: p.name,
     linkedin: "",
+    linkedinBy: "franco",
     accent: hex(p.accent, "#c9a36a"),
     url: p.url.replace(/\/+$/, ""),
     caption: "",

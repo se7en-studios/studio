@@ -4,6 +4,7 @@
 import type { LeadOwner } from "./db";
 import { BUCKET, client, failMissing, safeName, sign } from "./panel";
 import { projects as cases } from "@/data/projects";
+import { team } from "@/data/team";
 import {
   cleanMedia,
   cleanSpec,
@@ -16,6 +17,7 @@ import {
   REEL,
   LINKEDIN_PDF,
   isExtraFile,
+  linkedinAuthor,
   type MediaOption,
   slideFileName,
   type Carousel,
@@ -212,7 +214,7 @@ async function removeFolder(id: string, keep: Set<string> = new Set()) {
 export async function specForRender(
   id: string,
   origin: string,
-): Promise<{ spec: CarouselSpec; files: string[] } | null> {
+): Promise<{ spec: CarouselSpec; files: string[]; author: { name: string; role: string; photo: string; linkedin: string } | null } | null> {
   const row = await getRow(id);
   if (!row) return null;
   const spec = fresh(cleanSpec(row.spec));
@@ -238,11 +240,22 @@ export async function specForRender(
       );
     return v;
   };
+  // Quién publica el PDF de LinkedIn desde su perfil personal (Franco o Fede): su firma va en cada slide.
+  const me = team.find((t) => t.id === linkedinAuthor(spec.linkedinBy).me.team);
   return {
     spec: { ...spec, slides: resolve(spec.slides) as CarouselSpec["slides"] },
     files: spec.slides.map(slideFileName),
+    author: me
+      ? {
+          name: me.name ?? "Franco Riquero",
+          role: `${me.role} · Se7en Studio`,
+          photo: `${origin}${me.imageUrl}`,
+          linkedin: me.linkedin ?? "",
+        }
+      : null,
   };
 }
+
 
 /** Una URL firmada de subida por cada archivo que va a dibujar la tarea. */
 export async function renderUploadTargets(id: string, names: string[]) {

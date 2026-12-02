@@ -17,6 +17,8 @@ import {
   blankSpec,
   formatLabel,
   isFormat,
+  isLinkedinAuthor,
+  linkedinAuthor,
   isPerspective,
   perspectiveLabel,
   type CarouselSpec,
@@ -43,6 +45,8 @@ export type DraftRequest = {
   /** Tema libre: la plantilla (FORMATS) y el tema escrito. */
   format?: unknown;
   topic?: unknown;
+  /** Quién publica en LinkedIn (el post va en su voz). Por defecto, Franco. */
+  linkedinBy?: unknown;
   /** Sin IA: los de un proyecto se arman con su ficha; los de tema libre, en blanco. */
   blank?: boolean;
   generate?: boolean;
@@ -101,19 +105,27 @@ async function buildSpec(r: DraftRequest): Promise<{
   const media = studio
     ? studioMedia()
     : await projectMedia(slug).catch(() => []);
+  // Quién publica en LinkedIn: el post va en su voz (por defecto, Franco).
+  const linkedinBy = isLinkedinAuthor(r.linkedinBy) ? r.linkedinBy : "franco";
 
   // Sin IA: el de un proyecto con su ficha (completo); el de tema libre, en blanco.
   const offline = () =>
     format
       ? {
           title: `${formatLabel(format)} · ${topic}`,
-          spec: { ...blankSpec(info), perspective, format, topic },
+          spec: { ...blankSpec(info), perspective, format, topic, linkedinBy },
           complete: false,
         }
       : {
           title: `${info.name} · ${perspectiveLabel(perspective)}`,
           spec: autoSpec(
-            { ...info, project: cases.find((c) => c.slug === slug), media },
+            {
+              ...info,
+              project: cases.find((c) => c.slug === slug),
+              media,
+              linkedinBy,
+              partner: linkedinAuthor(linkedinBy).partner.short,
+            },
             perspective,
           ),
           complete: true,
@@ -141,6 +153,7 @@ async function buildSpec(r: DraftRequest): Promise<{
       topic,
       studio,
       learnings,
+      linkedinBy,
     });
     // Lo que la IA dejó sin foto, con la mejor foto del proyecto.
     const cover = media.find((m) => m.type === "image")?.ref;
@@ -208,6 +221,7 @@ export async function rebuildContent(
     perspective: c.spec.perspective,
     format: c.spec.format,
     topic: c.spec.topic,
+    linkedinBy: c.spec.linkedinBy,
     blank: mode === "datos",
     by: null,
   });

@@ -463,6 +463,8 @@ export function Editor({
           <LinkedinCard
             text={spec.linkedin ?? ""}
             onChange={(v) => edit((s) => ({ ...s, linkedin: v }))}
+            by={spec.linkedinBy ?? "franco"}
+            onBy={(v) => edit((s) => ({ ...s, linkedinBy: v }))}
             pdf={linkedinPdf?.url ?? null}
           />
 

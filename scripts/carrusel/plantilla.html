@@ -61,6 +61,12 @@ body.m-top .slide{background:transparent!important}
 body.m-top .slide::before{display:none}
 body.m-top .slide>*:not(.fg){visibility:hidden}
 body.m-full .screen{display:none}
+body.m-full.li .screen{display:block;overflow:hidden}
+.screen>img.still{display:block;width:100%}
+.author{display:flex;align-items:center;gap:18px}
+.author img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--accent)}
+.author b{display:block;font-size:26px;font-weight:700;letter-spacing:-.01em;color:#fff}
+.author span{display:block;font-family:'IBM Plex Mono',monospace;font-size:17px;letter-spacing:.12em;text-transform:uppercase;color:#9b9893;margin-top:4px}
 /* vista previa del panel: el hueco se ve (video subido andando o la ruta del sitio) */
 .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:repeating-linear-gradient(135deg,#ece8e0 0 22px,#e4dfd5 22px 44px);color:#5d5952;font-family:'IBM Plex Mono',monospace;font-size:26px;letter-spacing:.08em;text-align:center;padding:30px}
 .ph b{font-size:40px;color:#2b2926}
@@ -89,12 +95,16 @@ body.m-full .screen{display:none}
 <div id="root"></div>
 <script>
 (async () => {
-  const { spec, index, mode, mark, label = "Caso de estudio" } = window.__CARRUSEL__;
+  const { spec, index, mode, mark, label = "Caso de estudio", li = null, stills = {} } = window.__CARRUSEL__;
+  // li: la versión para LinkedIn (el PDF): firma de quien publica en cada slide
+  // y su propio cierre. stills: imágenes fijas para lo que en Instagram es video
+  // (la página del sitio adentro del dispositivo, un cuadro del video subido).
   const s = spec.slides[index];
   const total = spec.slides.length;
   const accent = spec.accent || "#c9a36a";
   document.documentElement.style.setProperty("--accent", accent);
   document.body.classList.add("m-" + mode);
+  if (li) document.body.classList.add("li");
   if (mode === "top") document.documentElement.classList.add("m-top");
 
   const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -109,7 +119,9 @@ body.m-full .screen{display:none}
   const brandFull = `<div class="brand">${markImg}<span>SE7EN</span></div>`;
   const tag = spec.format ? "Se7en Studio" : `Caso ${esc(spec.client)}`;
   const top = (label, alt) => `<div class="top${alt ? " alt" : ""}"><span class="l">${esc(label)}</span><span>${tag}</span></div>`;
-  const foot = (left = brandFull, pg = true, color = "") => `<div class="foot">${left}${pg ? `<span class="pg" style="${color}">${num}</span>` : "<span></span>"}</div>`;
+  const author = (light = false) => (li ? `<div class="author">${li.photo ? `<img src="${esc(li.photo)}" alt="">` : ""}<div><b style="${light ? "color:#161513" : ""}">${esc(li.name)}</b><span style="${light ? "color:#6d6a66" : ""}">${esc(li.role)}</span></div></div>` : "");
+  const foot = (left = brandFull, pg = true, color = "") =>
+    `<div class="foot">${li ? author(/161513|6d6a66/.test(color) || k === "resumen" || k === "frase") : left}${pg ? `<span class="pg" style="${color}">${num}</span>` : "<span></span>"}</div>`;
   const header = (top0 = 165) => `
     <div class="abs" style="left:80px;right:80px;top:${top0}px" data-header>
       ${s.eyebrow ? `<div class="eyebrow">${esc(s.eyebrow)}</div>` : ""}
@@ -120,16 +132,20 @@ body.m-full .screen{display:none}
   /** Un teléfono: sombra abajo, pantalla (hueco) y marco arriba. */
   const phone = (x, y, w, h) => `
     <div class="pshadow" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>
-    <div class="screen" data-screen style="left:${x + 18}px;top:${y + 18}px;width:${w - 36}px;height:${h - 36}px">${sitePh()}</div>
+    <div class="screen" data-screen style="left:${x + 18}px;top:${y + 18}px;width:${w - 36}px;height:${h - 36}px">${sitePh()}${still()}</div>
     <div class="bezel fg" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="sb">9:41${statusIcons}</div><div class="isl"></div></div>`;
   const host = (() => { try { return new URL(spec.url).host.replace(/^www\./, ""); } catch { return spec.url; } })();
   const browser = (x, y, w, h, path) => `
     <div class="bshadow" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>
-    <div class="screen" data-screen style="left:${x + 8}px;top:${y + 50}px;width:${w - 16}px;height:${h - 58}px">${sitePh()}</div>
+    <div class="screen" data-screen style="left:${x + 8}px;top:${y + 50}px;width:${w - 16}px;height:${h - 58}px">${sitePh()}${still()}</div>
     <div class="bframe fg" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">🔒 ${esc(host + (path === "/" ? "" : path))}</span></div></div>`;
   const preview = mode === "preview";
   /** En la vista previa, lo que va a ir en la pantalla del dispositivo. */
   const sitePh = () => (preview && s.page ? `<div class="ph"><b>▶</b>${esc(s.page.path)}${s.page.anchor ? `<span>desde «${esc(s.page.anchor)}»</span>` : ""}</div>` : "");
+  const still = () => {
+    const src = li && s.page ? stills[`${s.page.device} ${s.page.path}`] : null;
+    return src ? `<img class="still" src="${esc(src)}" alt="">` : "";
+  };
   const items = (list, cls) => list.map((it, i) => cls(it, i)).join("");
   const isVid = (v) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v || "");
   const cssUrl = (v) => `url('${esc(v).replace(/'/g, "%27")}')`;
@@ -146,6 +162,7 @@ body.m-full .screen{display:none}
   const media = (src, box, pos) =>
     isLive(src) ? livePh(box)
     : !src ? `<div class="abs" style="${box};background:radial-gradient(ellipse at 30% 30%,color-mix(in srgb,var(--accent) 45%,#161513),#161513 70%)"></div>`
+    : isVid(src) && stills[src] ? photo(stills[src], box, pos)
     : isVid(src) ? `<div class="screen" data-screen data-video style="${box};background:#111">${preview ? `<video src="${esc(src)}" muted autoplay loop playsinline></video>` : ""}</div>`
     : photo(src, box, pos);
 
@@ -338,6 +355,25 @@ body.m-full .screen{display:none}
         ${s.lead ? `<p class="lead" style="margin-top:40px;color:rgba(22,21,19,.78);font-weight:500">${esc(s.lead)}</p>` : ""}
       </div>
       ${foot(`<div class="brand"><img src="${mark}" alt="" style="filter:brightness(0)"><span style="color:#161513">SE7EN</span></div>`, true, "color:rgba(22,21,19,.8)")}
+    </section>`;
+  }
+
+  else if (k === "cta" && li) {
+    html = `<section class="slide" style="background:radial-gradient(ellipse 640px 580px at 46% 52%,#5a1f14 0%,#2a120c 55%,#0a0a0a 100%)">
+      ${top("Hablemos")}
+      <div class="abs" style="left:80px;right:80px;top:210px">
+        <div style="display:flex;align-items:center;gap:34px">
+          ${li.photo ? `<img src="${esc(li.photo)}" alt="" style="width:190px;height:190px;border-radius:50%;object-fit:cover;border:4px solid var(--orange);box-shadow:0 0 0 14px rgba(255,77,46,.12)">` : ""}
+          <div><div style="font-size:58px;font-weight:800;letter-spacing:-.03em">${esc(li.name)}</div><div style="font-family:'IBM Plex Mono',monospace;font-size:22px;letter-spacing:.18em;text-transform:uppercase;color:#c9c4bc;margin-top:10px">${esc(li.role)}</div></div>
+        </div>
+        <h1 data-fit data-max="122" style="margin-top:70px">${titled(s.title, s.highlight, "o")}</h1>
+        <p style="font-size:36px;margin-top:54px;color:#ccc8c2;letter-spacing:-.02em">→ <b style="color:#fff">Escribime por mensaje</b> o dejame un comentario</p>
+        <p style="font-size:36px;margin-top:22px;color:#ccc8c2;letter-spacing:-.02em">→ Te respondo en <b style="color:#fff">24 h hábiles</b></p>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin-top:50px">
+          <div style="border:2px solid var(--orange);border-radius:999px;padding:20px 30px;font-family:'IBM Plex Mono',monospace;font-size:25px;letter-spacing:.04em;white-space:nowrap">${esc(li.handle)}</div>
+          <div class="brand"><img src="${mark}" alt=""><span>SE7EN</span></div>
+        </div>
+      </div>
     </section>`;
   }
 
