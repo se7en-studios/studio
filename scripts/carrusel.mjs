@@ -355,6 +355,32 @@ async function renderReel(dir, names, file) {
   await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-filter_complex", fc, "-map", "[out]", "-r", String(FPS), "-c:v", ENCODER, ...quality, "-pix_fmt", "yuv420p", "-movflags", "+faststart", file], { maxBuffer: 16 * 1024 * 1024 });
 }
 
+/**
+ * El documento para LinkedIn: las slides en un PDF de una página cada una (en
+ * LinkedIn los carruseles son documentos). De las de video va un cuadro.
+ */
+async function renderLinkedinPdf(browser, dir, names, file, tmp, title) {
+  const pages = [];
+  for (const name of names) {
+    let img = join(dir, name);
+    if (name.endsWith(".mp4")) {
+      img = join(tmp, `pdf-${name}.jpg`);
+      await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-ss", "1.5", "-i", join(dir, name), "-frames:v", "1", "-q:v", "3", img]);
+    }
+    pages.push(`data:image/jpeg;base64,${readFileSync(img).toString("base64")}`);
+  }
+  const page = await browser.newPage();
+  try {
+    await page.setContent(
+      `<!doctype html><title>${title.replace(/[<&]/g, "")}</title><style>@page{size:${W}px ${H}px;margin:0}html,body{margin:0}img{display:block;width:${W}px;height:${H}px;page-break-after:always}</style>${pages.map((src) => `<img src="${src}">`).join("")}`,
+      { waitUntil: "load" },
+    );
+    writeFileSync(file, await page.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true }));
+  } finally {
+    await page.close();
+  }
+}
+
 /** Sube los archivos directo a Storage con las URLs firmadas que da el panel. */
 async function upload(dir, names) {
   const { targets } = await panel("POST", "subir", { names });
@@ -363,7 +389,7 @@ async function upload(dir, names) {
     const local = join(dir, t.name);
     const body = new FormData();
     body.append("cacheControl", "3600");
-    body.append("", new Blob([readFileSync(local)], { type: t.name.endsWith(".mp4") ? "video/mp4" : "image/png" }), t.name);
+    body.append("", new Blob([readFileSync(local)], { type: t.name.endsWith(".mp4") ? "video/mp4" : t.name.endsWith(".pdf") ? "application/pdf" : "image/jpeg" }), t.name);
     const res = await fetch(t.url, { method: "PUT", headers: { "x-upsert": "false" }, body });
     if (!res.ok) throw new Error(`No se subió ${t.name} (${res.status}): ${(await res.text()).slice(0, 200)}`);
     done.push({ name: t.name, path: t.path, size: statSync(local).size });
@@ -521,6 +547,14 @@ async function main() {
       console.log(`✓ reel.mp4  ${Math.round(statSync(join(dir, "reel.mp4")).size / 1024)} KB`);
     } catch (e) {
       console.warn(`⚠ no se pudo armar el reel: ${e instanceof Error ? e.message.slice(0, 300) : e}`);
+    }
+    // El PDF para LinkedIn, también extra (con las slides, sin el reel).
+    try {
+      await renderLinkedinPdf(browser, dir, names.filter((n) => n !== "reel.mp4"), join(dir, "linkedin.pdf"), tmp, `Se7en Studio · ${spec.client}`);
+      names.push("linkedin.pdf");
+      console.log(`✓ linkedin.pdf  ${Math.round(statSync(join(dir, "linkedin.pdf")).size / 1024)} KB`);
+    } catch (e) {
+      console.warn(`⚠ no se pudo armar el PDF de LinkedIn: ${e instanceof Error ? e.message.slice(0, 300) : e}`);
     }
     if (ID) await upload(dir, names);
     console.log(`${names.length} archivos ${ID ? "subidos" : `en ${dir}/`}.`);

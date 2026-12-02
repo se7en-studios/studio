@@ -406,6 +406,7 @@ export function autoSpec(
     url: p.url.replace(/\/+$/, ""),
     slides,
     caption: autoCaption(p, perspective),
+    linkedin: autoLinkedin(p, perspective),
   };
 }
 
@@ -437,6 +438,44 @@ function autoCaption(p: AutoInput, perspective: PerspectiveId): string {
     "#diseñoweb #desarrolloweb #paginasweb #emprendedores #patagonia #negociosdigitales #se7enstudio",
   ];
   return lines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * El post para LinkedIn con los mismos datos, en el tono de esa red: sin
+ * emojis, contado por el estudio, con el desafío, lo que se hizo y el
+ * resultado, y una invitación a conversar. Va con el PDF de las slides.
+ */
+function autoLinkedin(p: AutoInput, perspective: PerspectiveId): string {
+  const c = p.project;
+  const hook: Record<PerspectiveId, string> = {
+    caso: `Así encaramos la web de ${p.name}.`,
+    cliente: `Qué cambió para ${p.name} con su nueva web.`,
+    usuario: `Cómo se usa, de punta a punta, la web de ${p.name}.`,
+    diseno: `Las decisiones de diseño detrás de ${p.name}.`,
+    proceso: `Cómo trabajamos el proyecto de ${p.name}.`,
+    tecnica: `Lo que no se ve en la web de ${p.name}.`,
+  };
+  const tech = c?.technology ?? [];
+  const lines = [
+    hook[perspective],
+    "",
+    clip(c?.description ?? p.tagline ?? "", 400),
+    "",
+    c?.challenge && `El desafío: ${clip(c.challenge, 400)}`,
+    c?.approach && `Lo que hicimos: ${clip(c.approach, 400)}`,
+    c?.design && `En diseño: ${clip(c.design, 300)}`,
+    c?.outcome && `Hoy: ${clip(c.outcome, 300)}`,
+    tech.length ? `Stack: ${tech.join(" · ")}.` : "",
+    "",
+    "Identidad, diseño y desarrollo a medida, de punta a punta. ¿Tu empresa está pensando en algo así? Escribinos y lo charlamos: se7en.com.ar",
+    "",
+    "#desarrolloweb #diseñoweb #transformaciondigital #pymes #patagonia",
+  ];
+  return lines
+    .filter((l): l is string => typeof l === "string")
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

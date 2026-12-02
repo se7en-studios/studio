@@ -56,7 +56,10 @@ export type MediaOption = {
 
 /** Un video por la extensión (las URLs firmadas traen ?token… al final). */
 export const isVideoRef = (v: string | null | undefined) =>
-  Boolean(v && (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v) || /^live:[a-z]+-video\b/.test(v)));
+  Boolean(
+    v &&
+    (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(v) || /^live:[a-z]+-video\b/.test(v)),
+  );
 
 /**
  * Una captura «en vivo» del sitio: no es un archivo guardado sino una que
@@ -66,9 +69,15 @@ export const isVideoRef = (v: string | null | undefined) =>
  * sitio del carrusel o, con «|https://…», de otro (los de tema libre muestran
  * varios proyectos).
  */
-export const LIVE_RE = /^live:(phone|browser)(-video)?(?:\|(https:\/\/[^\s"'<>|]+))?$/;
-export const isLiveRef = (v: string | null | undefined) => Boolean(v && LIVE_RE.test(v));
-export function liveRef(device: "phone" | "browser", video = false, url?: string): MediaRef {
+export const LIVE_RE =
+  /^live:(phone|browser)(-video)?(?:\|(https:\/\/[^\s"'<>|]+))?$/;
+export const isLiveRef = (v: string | null | undefined) =>
+  Boolean(v && LIVE_RE.test(v));
+export function liveRef(
+  device: "phone" | "browser",
+  video = false,
+  url?: string,
+): MediaRef {
   return `live:${device}${video ? "-video" : ""}${url ? `|${url}` : ""}`;
 }
 /** Los campos de una slide que llevan foto o video. */
@@ -80,19 +89,34 @@ const MEDIA_FIELDS = new Set(["image", "media", "bg", "logo", "photo"]);
  * antes de las capturas en vivo tampoco muestren versiones viejas. Lo demás
  * (galería, archivos subidos) queda igual.
  */
-export function freshenMedia<T extends { slides: Slide[] }>(spec: T, stale: Map<string, string>): T {
+export function freshenMedia<T extends { slides: Slide[] }>(
+  spec: T,
+  stale: Map<string, string>,
+): T {
   const walk = (v: unknown, key = ""): unknown => {
-    if (typeof v === "string") return MEDIA_FIELDS.has(key) ? (stale.get(v) ?? v) : v;
+    if (typeof v === "string")
+      return MEDIA_FIELDS.has(key) ? (stale.get(v) ?? v) : v;
     if (Array.isArray(v)) return v.map((x) => walk(x));
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    if (v && typeof v === "object")
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => [k, walk(x, k)]),
+      );
     return v;
   };
   return { ...spec, slides: walk(spec.slides) as Slide[] };
 }
 
-export function parseLive(v: string): { device: "phone" | "browser"; video: boolean; url: string | null } | null {
+export function parseLive(
+  v: string,
+): { device: "phone" | "browser"; video: boolean; url: string | null } | null {
   const m = LIVE_RE.exec(v);
-  return m ? { device: m[1] as "phone" | "browser", video: Boolean(m[2]), url: m[3] ?? null } : null;
+  return m
+    ? {
+        device: m[1] as "phone" | "browser",
+        video: Boolean(m[2]),
+        url: m[3] ?? null,
+      }
+    : null;
 }
 
 /**
@@ -367,6 +391,8 @@ export type CarouselSpec = {
   url: string;
   slides: Slide[];
   caption: string;
+  /** El post para LinkedIn (otro tono que el de Instagram). Va con el PDF de las slides. */
+  linkedin: string;
 };
 
 export type CarouselFile = {
@@ -648,6 +674,9 @@ export function cleanSpec(input: unknown): CarouselSpec {
     caption: String(o.caption ?? "")
       .trim()
       .slice(0, 2200),
+    linkedin: String(o.linkedin ?? "")
+      .trim()
+      .slice(0, LINKEDIN_MAX),
   };
 }
 
@@ -799,6 +828,11 @@ export function lintSpec(spec: CarouselSpec): Aviso[] {
       text: "El carrusel no termina con el cierre: sumá la slide de cierre al final.",
     });
   const cap = captionStats(spec.caption);
+  if (!spec.linkedin?.trim())
+    out.push({
+      slide: null,
+      text: "Falta el post de LinkedIn: rehacé el contenido o escribilo en la tarjeta LinkedIn.",
+    });
   if (!spec.caption.trim())
     out.push({ slide: null, text: "Falta el caption." });
   else if (cap.chars > 2200)
@@ -903,6 +937,13 @@ export function captionStats(caption: string) {
 
 /** El reel vertical que arma la tarea junto con las slides (no es parte del carrusel). */
 export const REEL = "reel.mp4";
+/** El documento para LinkedIn: las slides en un PDF (en LinkedIn los carruseles son documentos). */
+export const LINKEDIN_PDF = "linkedin.pdf";
+/** LinkedIn corta los posts en 3.000 caracteres. */
+export const LINKEDIN_MAX = 3000;
+/** Los archivos que salen con el carrusel pero no son una slide (no van al carrusel de Instagram). */
+export const isExtraFile = (name: string) =>
+  name === REEL || name === LINKEDIN_PDF;
 
 /** Nombre de archivo de cada slide: 01.mp4, 02.jpg… (en el orden del carrusel). JPEG: es lo que acepta Instagram por API. */
 export function slideFileName(s: Slide, i: number) {
@@ -926,6 +967,7 @@ export function blankSpec(p: {
     format: null,
     topic: "",
     client: p.name,
+    linkedin: "",
     accent: hex(p.accent, "#c9a36a"),
     url: p.url.replace(/\/+$/, ""),
     caption: "",

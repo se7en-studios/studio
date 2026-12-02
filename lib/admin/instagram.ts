@@ -8,7 +8,7 @@
 // del lado de Instagram, así que publish() trabaja con un tiempo límite: si no
 // llega, guarda el contenedor y la próxima llamada sigue desde ahí.
 import { carouselForPublish, listCarousels } from "./carousels";
-import { carouselLabel, REEL } from "./carousel-shared";
+import { carouselLabel, isExtraFile, REEL } from "./carousel-shared";
 import type { LeadOwner } from "./db";
 import { client, failMissing } from "./panel";
 import {
@@ -390,7 +390,7 @@ export async function publish(
           )
         ).id;
       } else {
-        const slides = c.files.filter((f) => f.name !== REEL);
+        const slides = c.files.filter((f) => !isExtraFile(f.name));
         if (slides.some((f) => f.name.endsWith(".png")))
           throw new Error(
             "Instagram sólo acepta JPEG: volvé a generar el carrusel (los archivos son de antes de este cambio).",

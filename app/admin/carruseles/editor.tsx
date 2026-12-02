@@ -29,6 +29,9 @@ import {
   captionStats,
   lintSpec,
   REEL,
+  LINKEDIN_PDF,
+
+  isExtraFile,
   carouselLabel,
   type Carousel,
   type MediaOption,
@@ -60,6 +63,7 @@ import {
 } from "./actions";
 import { IgPreview } from "./ig-preview";
 import { InstagramCard } from "./instagram-card";
+import { LinkedinCard } from "./linkedin-card";
 import { RefillCard } from "./refill-card";
 import type { IgPublication } from "@/lib/admin/instagram-shared";
 import {
@@ -197,7 +201,10 @@ export function Editor({
         : ref;
   const docs = useSlideDocs(template, spec, resolve);
   // El reel sale con los archivos pero no es una slide del carrusel.
-  const slideFiles = carousel.files.filter((f) => f.name !== REEL);
+  const slideFiles = carousel.files.filter((f) => !isExtraFile(f.name));
+  const linkedinPdf = carousel.files.find(
+    (f) => f.name === LINKEDIN_PDF && f.url,
+  );
   const reel = carousel.files.find((f) => f.name === REEL && f.url);
   // Control de calidad: lo que avisa el texto (lintSpec) más lo que la vista previa midió al dibujar.
   const measured = usePreviewAvisos(spec.slides.length);
@@ -452,6 +459,12 @@ export function Editor({
               </div>
             </div>
           </Card>
+
+          <LinkedinCard
+            text={spec.linkedin ?? ""}
+            onChange={(v) => edit((s) => ({ ...s, linkedin: v }))}
+            pdf={linkedinPdf?.url ?? null}
+          />
 
           <RefillCard
             id={carousel.id}

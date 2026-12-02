@@ -14,6 +14,8 @@ import {
   liveRef,
   planSchedule,
   REEL,
+  LINKEDIN_PDF,
+  isExtraFile,
   type MediaOption,
   slideFileName,
   type Carousel,
@@ -82,7 +84,8 @@ const STALE_SITE_MEDIA = new Map<string, string>(
 );
 
 /** El spec con lo viejo del sitio cambiado por lo en vivo. */
-const fresh = <T extends { slides: CarouselSpec["slides"] }>(spec: T): T => freshenMedia(spec, STALE_SITE_MEDIA);
+const fresh = <T extends { slides: CarouselSpec["slides"] }>(spec: T): T =>
+  freshenMedia(spec, STALE_SITE_MEDIA);
 
 export async function getCarousel(id: string): Promise<Carousel | null> {
   const { data, error } = await client()
@@ -286,15 +289,20 @@ export async function saveRender(
       mime: MIME[name.split(".").pop() ?? ""] ?? "application/octet-stream",
     });
   }
-  // El reel es opcional (si falló al armarse, el carrusel sale igual) y va al final.
-  const reel = byName.get(REEL);
-  if (reel?.path.startsWith(`${folder(id)}/`))
-    files.push({
-      path: reel.path,
-      name: REEL,
-      size: Math.max(0, Math.round(reel.size)),
-      mime: "video/mp4",
-    });
+  // Los extras (el reel y el PDF de LinkedIn) son opcionales (si fallaron al armarse, el carrusel sale igual) y van al final.
+  for (const [name, mime] of [
+    [REEL, "video/mp4"],
+    [LINKEDIN_PDF, "application/pdf"],
+  ] as const) {
+    const extra = byName.get(name);
+    if (extra?.path.startsWith(`${folder(id)}/`))
+      files.push({
+        path: extra.path,
+        name,
+        size: Math.max(0, Math.round(extra.size)),
+        mime,
+      });
+  }
   const now = new Date().toISOString();
   const { error } = await client()
     .from("carousels")
@@ -329,9 +337,7 @@ export async function saveRender(
  * archivo con una URL firmada que Instagram pueda bajar (dura una hora: alcanza
  * para crear los contenedores; Instagram copia el archivo al recibirlo).
  */
-export async function carouselForPublish(
-  id: string,
-): Promise<{
+export async function carouselForPublish(id: string): Promise<{
   title: string;
   spec: CarouselSpec;
   files: { name: string; mime: string; url: string }[];
@@ -376,8 +382,14 @@ export function studioMedia(): MediaOption[] {
     });
   for (const c of cases) {
     // El sitio, en vivo (las capturas guardadas en /public pueden ser de una versión vieja).
-    add(liveRef("phone", true, c.url), `${c.name}: video actual del sitio en celular, haciendo scroll (se graba al generar)`);
-    add(liveRef("phone", false, c.url), `${c.name}: captura actual del sitio en celular (se saca al generar)`);
+    add(
+      liveRef("phone", true, c.url),
+      `${c.name}: video actual del sitio en celular, haciendo scroll (se graba al generar)`,
+    );
+    add(
+      liveRef("phone", false, c.url),
+      `${c.name}: captura actual del sitio en celular (se saca al generar)`,
+    );
     const shot = c.gallery?.shots.find((s) => s.kind === "mobile");
     add(shot?.src, `${c.name}: ${shot?.alt ?? "galería"}`);
   }
@@ -399,10 +411,22 @@ export async function projectMedia(slug: string): Promise<MediaOption[]> {
   // así nunca sale una versión vieja (las capturas y videos guardados en /public
   // quedan desactualizados cuando el sitio cambia). La de escritorio primero:
   // es la que va de fondo en la portada.
-  add(liveRef("browser"), "Captura actual del sitio en escritorio (se saca al generar)");
-  add(liveRef("phone", true), "Video actual del sitio en celular, haciendo scroll (se graba al generar)");
-  add(liveRef("phone"), "Captura actual del sitio en celular (se saca al generar)");
-  add(liveRef("browser", true), "Video actual del sitio en escritorio, haciendo scroll (se graba al generar)");
+  add(
+    liveRef("browser"),
+    "Captura actual del sitio en escritorio (se saca al generar)",
+  );
+  add(
+    liveRef("phone", true),
+    "Video actual del sitio en celular, haciendo scroll (se graba al generar)",
+  );
+  add(
+    liveRef("phone"),
+    "Captura actual del sitio en celular (se saca al generar)",
+  );
+  add(
+    liveRef("browser", true),
+    "Video actual del sitio en escritorio, haciendo scroll (se graba al generar)",
+  );
   // La galería del caso: pantallas internas (paneles, apps) que no se pueden capturar en vivo.
   const c = cases.find((p) => p.slug === slug);
   for (const s of c?.gallery?.shots ?? []) add(s.src, `Galería: ${s.alt}`);
@@ -477,7 +501,7 @@ export async function toContentPost(
 ): Promise<{ postId: string; title: string }> {
   const row = await getRow(id);
   if (!row) throw new Error("Ese carrusel no existe.");
-  const slides = row.files.filter((f) => f.name !== REEL);
+  const slides = row.files.filter((f) => !isExtraFile(f.name));
   const reel = row.files.find((f) => f.name === REEL);
   if (row.status !== "listo" || !slides.length)
     throw new Error("Primero hay que generar el carrusel.");

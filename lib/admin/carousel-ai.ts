@@ -73,6 +73,7 @@ function schema(media: MediaOption[]) {
       title: text,
       client: text,
       caption: text,
+      linkedin: text,
       slides: {
         type: "array",
         items: {
@@ -192,7 +193,7 @@ function schema(media: MediaOption[]) {
         },
       },
     },
-    required: ["title", "client", "caption", "slides"],
+    required: ["title", "client", "caption", "linkedin", "slides"],
     additionalProperties: false,
   };
 }
@@ -229,7 +230,8 @@ Reglas:
 - eyebrow vacío en objetivo, cifras, cambios y resumen.
 - client: el nombre corto del cliente (en un tema libre sin proyecto, «Se7en»).
 - title: un nombre interno corto («Altum · Recorrido de usuario», «Mitos · Con Instagram me alcanza»).
-- caption: el texto del post de Instagram, coherente con la perspectiva. Primera línea gancho; el cuerpo en líneas cortas con ✔ o →; cierre «¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a ${SITE_HOST}»; al final 6 a 8 hashtags en minúscula.`;
+- caption: el texto del post de Instagram, coherente con la perspectiva. Primera línea gancho; el cuerpo en líneas cortas con ✔ o →; cierre «¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a ${SITE_HOST}»; al final 6 a 8 hashtags en minúscula.
+- linkedin: el post para LinkedIn que acompaña el PDF de estas mismas slides. Otro tono que Instagram: profesional y cercano, contado por el estudio en primera persona del plural; primera línea que enganche sin clickbait; párrafos de 1 a 3 oraciones; qué problema de negocio se resolvió, cómo y qué cambió (sólo datos reales); como mucho 2 emojis; cierre con una pregunta o invitación a conversar y «se7en.com.ar»; al final 3 a 5 hashtags. Entre 600 y 1.500 caracteres.`;
 
 /** La consigna de cada perspectiva: el ángulo y el orden sugerido. */
 const BRIEF: Record<PerspectiveId, string> = {
@@ -394,6 +396,7 @@ ${catalog}${
       title?: string;
       client?: string;
       caption?: string;
+      linkedin?: string;
       slides?: unknown[];
     };
     try {
@@ -421,6 +424,7 @@ ${catalog}${
       accent: p.accent,
       url: p.url,
       caption: raw.caption,
+      linkedin: raw.linkedin,
       slides,
     });
     return {
