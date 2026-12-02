@@ -24,7 +24,7 @@ h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:
 .av span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#111;color:#ff4d2e;font-weight:700;font-size:12px;border:2px solid var(--card)}
 .who{font-weight:600;font-size:14px;line-height:1.2}.who small{display:block;font-weight:400;color:var(--mute);font-size:12px}
 .stage{position:relative}
-.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;aspect-ratio:4/5;background:#000}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;aspect-ratio:4/5;background:#0a0a0a}
 .track::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;scroll-snap-align:center;position:relative}
 .slide img,.slide video{width:100%;height:100%;object-fit:cover;display:block}
@@ -127,6 +127,8 @@ document.getElementById('handle').textContent=D.handle;document.getElementById('
 document.getElementById('howmany').textContent=`Son ${S.length}, alternando video y slide fija.`;
 document.getElementById('slidesTitle').textContent=`Las ${S.length} slides`;
 document.getElementById('reelNote').textContent=D.reelNote;
+// Ancho entero: si el visor mide 351,7 px las slides quedan en posiciones fraccionarias y el navegador deja una línea entre una y otra (se nota en los carruseles panorámicos).
+const post=document.querySelector('.post');const fit=()=>{post.style.width='';const w=Math.floor(post.getBoundingClientRect().width);post.style.width=w+'px';post.style.transform='';const off=post.getBoundingClientRect().left;post.style.transform='translateX('+(Math.round(off)-off)+'px)'};fit();addEventListener('resize',fit);
 const slides=[...track.children],prev=document.getElementById('prev'),next=document.getElementById('next'),count=document.getElementById('count');
 let cur=0;
 const go=i=>{i=Math.max(0,Math.min(S.length-1,i));track.scrollTo({left:i*track.clientWidth,behavior:'smooth'})};
