@@ -7,6 +7,7 @@
 import type { Project } from "@/types";
 import type {
   CarouselSpec,
+  LinkedinAuthorId,
   Item,
   MediaOption,
   PerspectiveId,
@@ -22,6 +23,10 @@ export type AutoInput = {
   project?: Project;
   /** Frase del proyecto cuando no hay ficha (proyectos sólo del panel). */
   tagline?: string | null;
+  /** Quién publica en LinkedIn (el post va en su voz). Por defecto, Franco. */
+  linkedinBy?: LinkedinAuthorId;
+  /** El socio de quien publica, para nombrarlo en el post («Con Fede…»). Lo resuelve quien llama (linkedinAuthor). */
+  partner?: string;
   media: MediaOption[];
 };
 
@@ -407,6 +412,7 @@ export function autoSpec(
     slides,
     caption: autoCaption(p, perspective),
     linkedin: autoLinkedin(p, perspective),
+    linkedinBy: p.linkedinBy ?? "franco",
   };
 }
 
@@ -444,19 +450,19 @@ function autoCaption(p: AutoInput, perspective: PerspectiveId): string {
 }
 
 /**
- * El post para LinkedIn con los mismos datos, en el tono de esa red: sin
- * emojis, contado por el estudio, con el desafío, lo que se hizo y el
+ * El post para LinkedIn con los mismos datos, para el perfil personal de quien
+ * lo publica (Franco o Fede, en primera persona, sin emojis), con el desafío, lo que se hizo y el
  * resultado, y una invitación a conversar. Va con el PDF de las slides.
  */
 function autoLinkedin(p: AutoInput, perspective: PerspectiveId): string {
   const c = p.project;
   const hook: Record<PerspectiveId, string> = {
-    caso: `Así encaramos la web de ${p.name}.`,
-    cliente: `Qué cambió para ${p.name} con su nueva web.`,
-    usuario: `Cómo se usa, de punta a punta, la web de ${p.name}.`,
-    diseno: `Las decisiones de diseño detrás de ${p.name}.`,
-    proceso: `Cómo trabajamos el proyecto de ${p.name}.`,
-    tecnica: `Lo que no se ve en la web de ${p.name}.`,
+    caso: `Les cuento cómo hicimos la web de ${p.name} en Se7en.`,
+    cliente: `Qué le cambió a ${p.name} tener una web hecha a su medida.`,
+    usuario: `Así se usa, de punta a punta, la web que hicimos para ${p.name}.`,
+    diseno: `Las decisiones de diseño detrás de la web de ${p.name}, y por qué.`,
+    proceso: `Cómo encaramos el proyecto de ${p.name}, paso a paso.`,
+    tecnica: `Lo que no se ve en la web de ${p.name} (y por qué importa).`,
   };
   const tech = c?.technology ?? [];
   const lines = [
@@ -465,12 +471,13 @@ function autoLinkedin(p: AutoInput, perspective: PerspectiveId): string {
     clip(c?.description ?? p.tagline ?? "", 400),
     "",
     c?.challenge && `El desafío: ${clip(c.challenge, 400)}`,
-    c?.approach && `Lo que hicimos: ${clip(c.approach, 400)}`,
+    c?.approach && `Lo que construimos: ${clip(c.approach, 400)}`,
     c?.design && `En diseño: ${clip(c.design, 300)}`,
     c?.outcome && `Hoy: ${clip(c.outcome, 300)}`,
     tech.length ? `Stack: ${tech.join(" · ")}.` : "",
     "",
-    "Identidad, diseño y desarrollo a medida, de punta a punta. ¿Tu empresa está pensando en algo así? Escribinos y lo charlamos: se7en.com.ar",
+    `Con ${p.partner ?? "Fede"} lo hacemos así en cada proyecto de Se7en Studio: identidad, diseño y desarrollo a medida, de punta a punta.`,
+    "Si estás pensando en algo así para tu empresa, escribime por mensaje o dejame un comentario y lo charlamos. Más proyectos en se7en.com.ar",
     "",
     "#desarrolloweb #diseñoweb #transformaciondigital #pymes #patagonia",
   ];

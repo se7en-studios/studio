@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia } = await import("../lib/admin/carousel-shared.ts");
+const { cleanSpec, cleanSlide, cleanPath, cleanImage, cleanMedia, slideFileName, blankSpec, isVideo, isVideoRef, PERSPECTIVES, planSchedule, missingPerspectives, captionStats, FORMATS, carouselLabel, lintSpec, nextStudioIdea, pilotPlan, isLiveRef, liveRef, parseLive, freshenMedia, linkedinAuthor } = await import("../lib/admin/carousel-shared.ts");
 
 // El ejemplo de .github/workflows/carruseles.yml es un carrusel válido y queda igual.
 const example = JSON.parse(readFileSync(new URL("./carrusel/ejemplo.json", import.meta.url), "utf8"));
@@ -232,5 +232,18 @@ assert.equal(isVideoRef(nuevo.slides[1].media), isVideoRef(viejo.slides[1].media
 assert.equal(cleanSpec({ ...example, linkedin: "  Uno.\n\nDos.  " }).linkedin, "Uno.\n\nDos.");
 assert.equal(cleanSpec({ ...example, linkedin: "x".repeat(4000) }).linkedin.length, 3000);
 assert.ok(lintSpec(cleanSpec({ ...example, linkedin: "" })).some((a) => /LinkedIn/.test(a.text)));
+
+// Quién publica en LinkedIn: Franco por defecto; el post nombra al socio de quien publica.
+assert.equal(cleanSpec(example).linkedinBy, "franco");
+assert.equal(cleanSpec({ ...example, linkedinBy: "federico" }).linkedinBy, "federico");
+assert.equal(cleanSpec({ ...example, linkedinBy: "otro" }).linkedinBy, "franco");
+assert.equal(linkedinAuthor("federico").partner.short, "Franco");
+assert.equal(linkedinAuthor(undefined).me.id, "franco");
+const altum = casos.find((c) => c.slug === "altum-sci");
+const deFede = autoSpec({ name: altum.name, url: altum.url, accent: "#c9a36a", category: altum.category, project: altum, media: [], linkedinBy: "federico", partner: "Franco" }, "diseno");
+assert.equal(deFede.linkedinBy, "federico");
+assert.ok(deFede.linkedin.includes("Con Franco") && !deFede.linkedin.includes("Con Fede"));
+const deFranco = autoSpec({ name: altum.name, url: altum.url, accent: "#c9a36a", category: altum.category, project: altum, media: [] }, "diseno");
+assert.ok(deFranco.linkedin.includes("Con Fede"));
 
 console.log("check-carousel: ok");

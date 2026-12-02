@@ -181,12 +181,12 @@ async function capturePage(browser, url, device, anchors) {
 }
 
 /** Abre la plantilla con una slide. Devuelve la página lista (fuentes e imágenes cargadas). */
-async function openSlide(browser, spec, index, mode, scale) {
+async function openSlide(browser, spec, index, mode, scale, extra = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: W, height: H, deviceScaleFactor: scale });
   await page.evaluateOnNewDocument((data) => {
     window.__CARRUSEL__ = data;
-  }, { spec, index, mode, mark: MARK, label: carouselLabel(spec) });
+  }, { spec, index, mode, mark: MARK, label: carouselLabel(spec), ...extra });
   await page.goto(TEMPLATE, { waitUntil: "networkidle0", timeout: 60_000 });
   await page.waitForFunction(() => window.__LISTO__ || window.__ERROR__, { timeout: 60_000 });
   const err = await page.evaluate(() => window.__ERROR__);
@@ -357,27 +357,41 @@ async function renderReel(dir, names, file) {
 
 /**
  * El documento para LinkedIn: las slides en un PDF de una página cada una (en
- * LinkedIn los carruseles son documentos). De las de video va un cuadro.
+ * LinkedIn los carruseles son documentos). Cada slide se dibuja en su versión
+ * LinkedIn: con la firma de quien lo publica desde su perfil y su propio cierre,
+ * y fija (la página del sitio adentro del dispositivo, un cuadro de los videos).
  */
-async function renderLinkedinPdf(browser, dir, names, file, tmp, title) {
-  const pages = [];
-  for (const name of names) {
-    let img = join(dir, name);
-    if (name.endsWith(".mp4")) {
-      img = join(tmp, `pdf-${name}.jpg`);
-      await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-ss", "1.5", "-i", join(dir, name), "-frames:v", "1", "-q:v", "3", img]);
-    }
-    pages.push(`data:image/jpeg;base64,${readFileSync(img).toString("base64")}`);
+async function renderLinkedinPdf(browser, spec, strips, file, tmp, author) {
+  // Las imágenes fijas: la página entera del sitio (arriba de todo) y un cuadro de cada video subido.
+  const stills = {};
+  for (const [key, strip] of strips) stills[key] = pathToFileURL(strip.file).href;
+  for (const [i, sl] of spec.slides.entries()) {
+    const src = sl.kind === "foto" ? sl.media : sl.kind === "objetivo" ? sl.image : null;
+    if (!src || !isVideo(sl) || stills[src]) continue;
+    const frame = join(tmp, `cuadro-${i}.jpg`);
+    await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i", src, "-frames:v", "1", "-q:v", "2", frame]);
+    stills[src] = pathToFileURL(frame).href;
   }
-  const page = await browser.newPage();
+  const li = { name: author.name, role: author.role, photo: author.photo, handle: author.linkedin.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") };
+  const pages = [];
+  for (let i = 0; i < spec.slides.length; i++) {
+    const page = await openSlide(browser, spec, i, "full", 1.5, { li, stills });
+    try {
+      pages.push(`data:image/jpeg;base64,${Buffer.from(await page.screenshot({ type: "jpeg", quality: 88 })).toString("base64")}`);
+    } finally {
+      await page.close();
+    }
+  }
+  const doc = await browser.newPage();
   try {
-    await page.setContent(
-      `<!doctype html><title>${title.replace(/[<&]/g, "")}</title><style>@page{size:${W}px ${H}px;margin:0}html,body{margin:0}img{display:block;width:${W}px;height:${H}px;page-break-after:always}</style>${pages.map((src) => `<img src="${src}">`).join("")}`,
+    const title = `${author.name} · ${spec.client}`.replace(/[<&]/g, "");
+    await doc.setContent(
+      `<!doctype html><title>${title}</title><style>@page{size:${W}px ${H}px;margin:0}html,body{margin:0}img{display:block;width:${W}px;height:${H}px;page-break-after:always}</style>${pages.map((src) => `<img src="${src}">`).join("")}`,
       { waitUntil: "load" },
     );
-    writeFileSync(file, await page.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true }));
+    writeFileSync(file, await doc.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true }));
   } finally {
-    await page.close();
+    await doc.close();
   }
 }
 
@@ -497,7 +511,10 @@ async function main() {
   const executablePath = findChrome();
   if (!executablePath) throw new Error("No se encontró Chrome. Exportar CHROME_PATH o correr `npx puppeteer browsers install chrome`.");
 
-  let spec = ID ? (await panel("GET")).spec : JSON.parse(readFileSync(SPEC_FILE, "utf8"));
+  const fetched = ID ? await panel("GET") : null;
+  let spec = fetched ? fetched.spec : JSON.parse(readFileSync(SPEC_FILE, "utf8"));
+  // Quién publica el PDF en LinkedIn (desde su perfil personal): lo manda el panel; a mano, en el spec.
+  const author = fetched?.author ?? spec.author ?? null;
   if (ID) await panel("POST", "empezo");
   const dir = ID ? join(OUT, ID) : OUT;
   const tmp = join(dir, ".tmp");
@@ -550,7 +567,8 @@ async function main() {
     }
     // El PDF para LinkedIn, también extra (con las slides, sin el reel).
     try {
-      await renderLinkedinPdf(browser, dir, names.filter((n) => n !== "reel.mp4"), join(dir, "linkedin.pdf"), tmp, `Se7en Studio · ${spec.client}`);
+      if (!author) throw new Error("falta quién lo publica (author)");
+      await renderLinkedinPdf(browser, spec, strips, join(dir, "linkedin.pdf"), tmp, author);
       names.push("linkedin.pdf");
       console.log(`✓ linkedin.pdf  ${Math.round(statSync(join(dir, "linkedin.pdf")).size / 1024)} KB`);
     } catch (e) {

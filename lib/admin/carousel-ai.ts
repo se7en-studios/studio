@@ -10,6 +10,8 @@ import { projects as cases } from "@/data/projects";
 import { SITE } from "@/data/site";
 import {
   cleanSpec,
+  linkedinAuthor,
+  type LinkedinAuthorId,
   formatLabel,
   perspectiveLabel,
   type CarouselSpec,
@@ -231,7 +233,7 @@ Reglas:
 - client: el nombre corto del cliente (en un tema libre sin proyecto, «Se7en»).
 - title: un nombre interno corto («Altum · Recorrido de usuario», «Mitos · Con Instagram me alcanza»).
 - caption: el texto del post de Instagram, coherente con la perspectiva. Primera línea gancho; el cuerpo en líneas cortas con ✔ o →; cierre «¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a ${SITE_HOST}»; al final 6 a 8 hashtags en minúscula.
-- linkedin: el post para LinkedIn que acompaña el PDF de estas mismas slides. Otro tono que Instagram: profesional y cercano, contado por el estudio en primera persona del plural; primera línea que enganche sin clickbait; párrafos de 1 a 3 oraciones; qué problema de negocio se resolvió, cómo y qué cambió (sólo datos reales); como mucho 2 emojis; cierre con una pregunta o invitación a conversar y «se7en.com.ar»; al final 3 a 5 hashtags. Entre 600 y 1.500 caracteres.`;
+- linkedin: el post que publica desde su perfil PERSONAL de LinkedIn la persona indicada en «Publica en LinkedIn», con el PDF de estas mismas slides. En primera persona del singular, como lo contaría esa persona («hice», «aprendí», «con <su socio> en Se7en armamos…»), desde lo que ella hace en el estudio: profesional y cercano, nada de tono de aviso ni de agencia. Primera línea que enganche sin clickbait (LinkedIn corta a las ~210 letras con «ver más»); párrafos de 1 a 3 oraciones; qué problema de negocio se resolvió, cómo y qué cambió, y un aprendizaje o una opinión suya (sólo datos reales); como mucho 2 emojis; cierre invitando a escribirle por mensaje o comentar, y «se7en.com.ar»; al final 3 a 5 hashtags. Entre 700 y 1.600 caracteres.`;
 
 /** La consigna de cada perspectiva: el ángulo y el orden sugerido. */
 const BRIEF: Record<PerspectiveId, string> = {
@@ -278,6 +280,8 @@ export type DraftInput = {
   studio?: boolean;
   /** Los posts que mejor funcionaron en la cuenta (instagram.ts → performersBrief), una línea cada uno. */
   learnings?: string;
+  /** Quién publica en LinkedIn (el post va en su voz). */
+  linkedinBy?: LinkedinAuthorId;
 };
 
 function caseFacts(slug: string): string {
@@ -331,6 +335,8 @@ Lo que ya sabemos del proyecto:
 ${caseFacts(p.slug)}`
 }
 
+Publica en LinkedIn: ${linkedinAuthor(p.linkedinBy).me.name}, ${linkedinAuthor(p.linkedinBy).me.about}; su socio es ${linkedinAuthor(p.linkedinBy).partner.short}.
+
 Material para las slides:
 ${catalog}${
           p.learnings
@@ -343,6 +349,8 @@ Sitio: ${p.url}
 
 Lo que ya sabemos del caso:
 ${caseFacts(p.slug)}
+
+Publica en LinkedIn: ${linkedinAuthor(p.linkedinBy).me.name}, ${linkedinAuthor(p.linkedinBy).me.about}; su socio es ${linkedinAuthor(p.linkedinBy).partner.short}.
 
 Material para las slides:
 ${catalog}${
@@ -425,6 +433,7 @@ ${catalog}${
       url: p.url,
       caption: raw.caption,
       linkedin: raw.linkedin,
+      linkedinBy: linkedinAuthor(p.linkedinBy).me.id,
       slides,
     });
     return {
