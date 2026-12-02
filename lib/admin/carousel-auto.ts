@@ -74,6 +74,140 @@ const CTA: Slide = {
   lead: "",
 };
 
+/** Un número fijo por texto: el mismo proyecto y perspectiva sale siempre igual, y cada proyecto distinto. */
+const seed = (s: string) =>
+  [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+
+/** Ganchos por perspectiva (portada, caption y LinkedIn van con la misma variante). */
+const HOOKS: Record<
+  PerspectiveId,
+  ((n: string) => { title: string; caption: string; linkedin: string })[]
+> = {
+  caso: [
+    (n) => ({
+      title: `Cómo hicimos la web de ${n}.`,
+      caption: `Así hicimos la web de ${n} 👇`,
+      linkedin: `Les cuento cómo hicimos la web de ${n} en Se7en.`,
+    }),
+    (n) => ({
+      title: `${n}, de la idea a la web.`,
+      caption: `${n}: de la idea a una web que trabaja sola 👇`,
+      linkedin: `De la idea a la web: el proyecto de ${n}, contado de punta a punta.`,
+    }),
+    (n) => ({
+      title: `Detrás de la web de ${n}.`,
+      caption: `Lo que hay detrás de la web de ${n} 👇`,
+      linkedin: `Lo que hay detrás de la web de ${n}, y por qué la hicimos así.`,
+    }),
+  ],
+  cliente: [
+    (n) => ({
+      title: `Lo que cambió para ${n}.`,
+      caption: `Lo que cambió para ${n} con su web nueva 👇`,
+      linkedin: `Qué le cambió a ${n} tener una web hecha a su medida.`,
+    }),
+    (n) => ({
+      title: `${n}, antes y después.`,
+      caption: `${n}, antes y después de su web 👇`,
+      linkedin: `${n}, antes y después: lo que resolvió una web a medida.`,
+    }),
+    (n) => ({
+      title: `Qué ganó ${n} con su web.`,
+      caption: `Qué ganó ${n} con una web hecha a su medida 👇`,
+      linkedin: `Qué ganó ${n} con una web pensada para su negocio.`,
+    }),
+  ],
+  usuario: [
+    (n) => ({
+      title: `Así se usa la web de ${n}.`,
+      caption: `Así se usa la web de ${n}, paso a paso 👇`,
+      linkedin: `Así se usa, de punta a punta, la web que hicimos para ${n}.`,
+    }),
+    (n) => ({
+      title: `Un recorrido por ${n}.`,
+      caption: `Te llevamos de recorrido por la web de ${n} 👇`,
+      linkedin: `Un recorrido por la web de ${n}, como la usa un cliente real.`,
+    }),
+    (n) => ({
+      title: `${n}, paso a paso.`,
+      caption: `${n}, paso a paso: del primer clic al final 👇`,
+      linkedin: `${n}, paso a paso: cómo pensamos cada pantalla para quien la usa.`,
+    }),
+  ],
+  diseno: [
+    (n) => ({
+      title: `El diseño detrás de ${n}.`,
+      caption: `El diseño detrás de ${n} 👇`,
+      linkedin: `Las decisiones de diseño detrás de la web de ${n}, y por qué.`,
+    }),
+    (n) => ({
+      title: `Cómo se diseñó ${n}.`,
+      caption: `Cómo diseñamos ${n}: color, letra y cada detalle 👇`,
+      linkedin: `Cómo diseñamos ${n}: cada decisión visual tiene un motivo.`,
+    }),
+    (n) => ({
+      title: `${n}: cada detalle, pensado.`,
+      caption: `${n}: ningún detalle del diseño es casualidad 👇`,
+      linkedin: `En ${n} ningún detalle del diseño es casualidad. Les cuento por qué.`,
+    }),
+  ],
+  proceso: [
+    (n) => ({
+      title: `Cómo encaramos ${n}.`,
+      caption: `Cómo encaramos el proyecto de ${n} 👇`,
+      linkedin: `Cómo encaramos el proyecto de ${n}, paso a paso.`,
+    }),
+    (n) => ({
+      title: `${n}, de cero a online.`,
+      caption: `${n}, de cero a online: así trabajamos 👇`,
+      linkedin: `${n}, de cero a online: el método que usamos en cada proyecto.`,
+    }),
+    (n) => ({
+      title: `El método detrás de ${n}.`,
+      caption: `El método detrás de ${n}, en 4 pasos 👇`,
+      linkedin: `El método detrás de ${n}: entender, proponer, diseñar y lanzar.`,
+    }),
+  ],
+  tecnica: [
+    (n) => ({
+      title: `Lo que no se ve de ${n}.`,
+      caption: `Lo que no se ve de la web de ${n} 👇`,
+      linkedin: `Lo que no se ve en la web de ${n} (y por qué importa).`,
+    }),
+    (n) => ({
+      title: `${n}, por dentro.`,
+      caption: `${n}, por dentro: la técnica que la hace rápida 👇`,
+      linkedin: `${n}, por dentro: las decisiones técnicas que no se ven pero se sienten.`,
+    }),
+    (n) => ({
+      title: `La técnica detrás de ${n}.`,
+      caption: `La técnica detrás de ${n}, explicada sin vueltas 👇`,
+      linkedin: `La técnica detrás de ${n}, explicada para quien no es técnico.`,
+    }),
+  ],
+};
+
+function hookFor(n: string, perspective: PerspectiveId) {
+  const list = HOOKS[perspective];
+  return list[seed(`${n}|${perspective}`) % list.length](n);
+}
+
+/** Hashtags del rubro (además de los del estudio). */
+const CATEGORY_TAGS: [RegExp, string[]][] = [
+  [/e-?commerce|tienda/i, ["#tiendaonline", "#ecommerce"]],
+  [/inmobiliaria/i, ["#inmobiliaria", "#propiedades"]],
+  [/p[áa]del|reservas/i, ["#padel", "#reservasonline"]],
+  [/entrena|fitness|movilidad/i, ["#entrenamiento", "#fitness"]],
+  [/clim|satelital|datos/i, ["#tecnologia", "#datos"]],
+  [/plataforma/i, ["#plataformaweb", "#saas"]],
+];
+const categoryTags = (category: string) =>
+  [
+    ...new Set(
+      CATEGORY_TAGS.filter(([re]) => re.test(category)).flatMap(([, t]) => t),
+    ),
+  ].slice(0, 3);
+
 /** Los ítems con texto (los vacíos no se muestran). */
 const items = (list: [string, string | undefined | null][], max = 85): Item[] =>
   list
@@ -208,20 +342,21 @@ export function autoSpec(
     text: TECH[t.toLowerCase()] ?? "Parte de la base técnica del proyecto",
   }));
   const homeTitle = tagline ? clip(tagline, 45) : `La web de ${n}.`;
+  const hook = hookFor(n, perspective);
 
   let slides: Slide[];
   switch (perspective) {
     case "cliente":
       slides = [
-        portada(`Lo que cambió para ${n}.`, `${n}.`),
+        portada(hook.title, n),
         objetivo("Antes.", "Antes.", c?.challenge),
         ...fotos(1, () => "Ahora"),
         funcion("Hoy", "Su web, hoy.", "hoy.", c?.approach ?? desc, "phone"),
         {
           kind: "cambios",
           eyebrow: "",
-          title: `Lo que cambió para ${n}.`,
-          highlight: `${n}.`,
+          title: "El cambio, en corto.",
+          highlight: "en corto.",
           lead: "",
           person: { name: "", role: "", photo: null },
           items: items([
@@ -235,7 +370,7 @@ export function autoSpec(
       break;
     case "usuario":
       slides = [
-        portada(`Así se usa la web de ${n}.`, `${n}.`),
+        portada(hook.title, n),
         funcion(
           "Paso 1 · Entrás",
           "Entrás desde el celular.",
@@ -266,7 +401,7 @@ export function autoSpec(
     case "diseno": {
       const font = c?.brand ? (FONT[c.brand.font] ?? "") : "";
       slides = [
-        portada(`El diseño detrás de ${n}.`, `${n}.`, "browser"),
+        portada(hook.title, n, "browser"),
         objetivo("La idea.", "idea.", c?.design),
         {
           kind: "identidad",
@@ -308,7 +443,7 @@ export function autoSpec(
     }
     case "proceso":
       slides = [
-        portada(`Cómo encaramos ${n}.`, `${n}.`),
+        portada(hook.title, n),
         objetivo("El desafío.", "desafío.", c?.challenge),
         {
           kind: "pasos",
@@ -336,7 +471,7 @@ export function autoSpec(
       break;
     case "tecnica":
       slides = [
-        portada(`Lo que no se ve de ${n}.`, `${n}.`),
+        portada(hook.title, n),
         objetivo("Por dentro.", "dentro.", c?.approach),
         ...(techItems.length >= 3
           ? resumen("Con qué está hecha.", "está hecha.", techItems)
@@ -362,7 +497,7 @@ export function autoSpec(
       break;
     default:
       slides = [
-        portada(`Cómo hicimos la web de ${n}.`, `${n}.`),
+        portada(hook.title, n),
         objetivo("El desafío.", "desafío.", c?.challenge),
         funcion(
           "01 · La home",
@@ -420,29 +555,53 @@ export function autoSpec(
 /** El caption del post, con los mismos datos: gancho, qué es, qué se hizo, cierre y hashtags. */
 function autoCaption(p: AutoInput, perspective: PerspectiveId): string {
   const c = p.project;
-  const hook: Record<PerspectiveId, string> = {
-    caso: `Así hicimos la web de ${p.name} 👇`,
-    cliente: `Lo que cambió para ${p.name} con su web nueva 👇`,
-    usuario: `Así se usa la web de ${p.name}, paso a paso 👇`,
-    diseno: `El diseño detrás de ${p.name} 👇`,
-    proceso: `Cómo encaramos el proyecto de ${p.name} 👇`,
-    tecnica: `Lo que no se ve de la web de ${p.name} 👇`,
-  };
-  const lines = [
-    hook[perspective],
-    "",
-    clip(c?.description ?? p.tagline ?? "", 300),
-    "",
-    ...[
+  const tech = c?.technology ?? [];
+  const font = c?.brand ? FONT[c.brand.font] : undefined;
+  // Lo que cuenta cada perspectiva (lo que la ficha no tiene, no va).
+  const body: Record<PerspectiveId, (string | false | undefined)[]> = {
+    caso: [
       c?.approach && `✔ ${clip(c.approach, 140)}`,
       c?.design && `✔ ${clip(c.design, 140)}`,
       c?.outcome && `→ ${clip(c.outcome, 140)}`,
-    ].filter(Boolean),
+    ],
+    cliente: [
+      c?.challenge && `Antes: ${clip(c.challenge, 160)}`,
+      c?.approach && `La solución: ${clip(c.approach, 160)}`,
+      c?.outcome && `Hoy: ${clip(c.outcome, 160)}`,
+    ],
+    usuario: [
+      `1️⃣ Entrás desde el celular`,
+      c?.design && `2️⃣ ${clip(c.design, 140)}`,
+      c?.outcome && `3️⃣ ${clip(c.outcome, 140)}`,
+    ],
+    diseno: [
+      c?.design && `🎨 ${clip(c.design, 160)}`,
+      font && `🔤 Tipografía: ${font}`,
+      c?.brand?.accent && `🎯 Color de acento: ${c.brand.accent.toUpperCase()}`,
+      c?.brand?.tagline && `«${c.brand.tagline}»`,
+    ],
+    proceso: [
+      c?.challenge && `1. Entender: ${clip(c.challenge, 120)}`,
+      c?.approach && `2. Proponer: ${clip(c.approach, 120)}`,
+      c?.design && `3. Diseñar: ${clip(c.design, 120)}`,
+      c?.outcome && `4. Lanzar: ${clip(c.outcome, 120)}`,
+    ],
+    tecnica: [
+      c?.approach && `⚙️ ${clip(c.approach, 160)}`,
+      ...tech.slice(0, 4).map((t) => `· ${t}: ${(TECH[t.toLowerCase()] ?? "parte de la base técnica").toLowerCase()}`),
+    ],
+  };
+  const lines = [
+    hookFor(p.name, perspective).caption,
+    "",
+    clip(c?.description ?? p.tagline ?? "", 300),
+    "",
+    ...body[perspective].filter((l): l is string => typeof l === "string" && !!l),
     "",
     "Identidad, diseño y desarrollo a medida, de punta a punta.",
     "¿Tu negocio necesita algo así? Este mes tenemos 2 cupos disponibles: escribinos por DM o entrá a se7en.com.ar",
     "",
-    "#diseñoweb #desarrolloweb #paginasweb #emprendedores #patagonia #negociosdigitales #se7enstudio",
+    ["#diseñoweb #desarrolloweb #paginasweb #emprendedores #patagonia #negociosdigitales #se7enstudio", ...categoryTags(p.category)].join(" "),
   ];
   return lines
     .join("\n")
@@ -457,17 +616,9 @@ function autoCaption(p: AutoInput, perspective: PerspectiveId): string {
  */
 function autoLinkedin(p: AutoInput, perspective: PerspectiveId): string {
   const c = p.project;
-  const hook: Record<PerspectiveId, string> = {
-    caso: `Les cuento cómo hicimos la web de ${p.name} en Se7en.`,
-    cliente: `Qué le cambió a ${p.name} tener una web hecha a su medida.`,
-    usuario: `Así se usa, de punta a punta, la web que hicimos para ${p.name}.`,
-    diseno: `Las decisiones de diseño detrás de la web de ${p.name}, y por qué.`,
-    proceso: `Cómo encaramos el proyecto de ${p.name}, paso a paso.`,
-    tecnica: `Lo que no se ve en la web de ${p.name} (y por qué importa).`,
-  };
   const tech = c?.technology ?? [];
   const lines = [
-    hook[perspective],
+    hookFor(p.name, perspective).linkedin,
     "",
     clip(c?.description ?? p.tagline ?? "", 400),
     "",

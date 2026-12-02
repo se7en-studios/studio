@@ -188,6 +188,13 @@ for (const c of casos)
     const refs = JSON.stringify(auto.slides).match(/"(\/projects\/[^"]+)"/g) ?? [];
     assert.ok(refs.every((r) => r.includes("/projects/gallery/")), `${where}: ${refs}`);
   }
+// Sin IA los textos no salen todos iguales: el gancho cambia entre proyectos y es estable para cada uno.
+const ganchos = (pe) => new Set(casos.map((c) => autoSpec({ name: c.name, url: c.url, accent: "#c9a36a", category: c.category, project: c, media: [] }, pe).slides[0].title.replace(c.name, "X")));
+assert.ok(PERSPECTIVES.every((pe) => ganchos(pe.id).size >= 2));
+const tienda = casos.find((c) => /commerce/i.test(c.category));
+const capTienda = autoSpec({ name: tienda.name, url: tienda.url, accent: "#c9a36a", category: tienda.category, project: tienda, media: [] }, "caso").caption;
+assert.ok(capTienda.includes("#tiendaonline"));
+assert.equal(capTienda, autoSpec({ name: tienda.name, url: tienda.url, accent: "#c9a36a", category: tienda.category, project: tienda, media: [] }, "caso").caption);
 // Sin ficha (un proyecto sólo del panel): igual sale válido, con su frase.
 const suelto = cleanSpec(autoSpec({ name: "Kiosco", url: "https://kiosco.com", accent: "#123456", category: "Comercio", tagline: "El kiosco de siempre, ahora online.", media: [] }, "caso"));
 assert.equal(suelto.slides[0].lead, "El kiosco de siempre, ahora online.");
