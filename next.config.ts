@@ -7,9 +7,10 @@ const nextConfig: NextConfig = {
   },
 
   images: {
-    // El default de Next es sólo ['image/webp']. AVIF pesa bastante menos para
-    // screenshots de sitios y el navegador cae solo a WebP si no lo soporta.
-    formats: ["image/avif", "image/webp"],
+    // Se sirven tal cual están en /public (ya son WebP livianos, ninguno pasa de
+    // 400 KB). El optimizador de Vercel tiene cupo en el plan Hobby: cuando se
+    // agota devuelve 402 y el navegador muestra la imagen rota.
+    unoptimized: true,
   },
 
   // Cabeceras de seguridad. En todo el sitio: el navegador no adivina tipos de
