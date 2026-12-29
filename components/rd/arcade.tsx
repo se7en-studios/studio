@@ -818,7 +818,7 @@ export function RdArcade() {
               ref={closeRef}
               type="button"
               onClick={() => void leave()}
-              className="rd-label absolute top-[max(1rem,env(safe-area-inset-top))] right-4 flex items-center gap-2 rounded-full border border-white/15 bg-[rgba(10,10,14,0.8)] py-2.5 pr-4 pl-3.5 text-[#f1ede6] backdrop-blur-md transition-colors duration-300 hover:bg-[#f1ede6] hover:text-[#0b0b0c] md:top-6 md:right-6"
+              className="rd-label absolute top-[max(1rem,env(safe-area-inset-top))] right-4 flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[rgba(10,10,14,0.8)] py-2.5 pr-4 pl-3.5 text-[#f1ede6] backdrop-blur-md transition-colors duration-300 hover:bg-[#f1ede6] hover:text-[#0b0b0c] md:top-6 md:right-6"
             >
               <X size={15} aria-hidden /> Salir
             </button>

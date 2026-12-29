@@ -135,7 +135,7 @@ function Reel() {
                 setI(k);
               }}
               aria-label={`Ver ${r.name}`}
-              className="h-10 flex-1 py-[18px] md:h-5 md:py-2"
+              className="h-11 flex-1 pt-[18px] pb-[22px] md:h-5 md:py-2"
             >
               <span className="block h-[3px] overflow-hidden rounded-full bg-white/25">
                 <span
