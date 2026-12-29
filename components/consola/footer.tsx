@@ -70,7 +70,7 @@ export function CsFooter() {
         </div>
         <div className="md:col-span-3">
           <p className="rd-label text-[10px] text-(--paper)/45">Contacto</p>
-          <a href={`mailto:${SITE.email}`} className="rd-body rd-link mt-1 inline-flex min-h-10 items-center text-[1.05rem] break-all text-(--paper)">
+          <a href={`mailto:${SITE.email}`} className="rd-body rd-link mt-1 inline-flex min-h-11 items-center text-[1.05rem] break-all text-(--paper)">
             {SITE.email}
           </a>
           <p className="rd-body mt-4 text-[1.05rem] leading-snug text-(--paper)/80">
@@ -86,8 +86,8 @@ export function CsFooter() {
           <ul className="rd-body mt-2 grid grid-cols-2 gap-x-6 text-[1.1rem]">
             {MAP.map((l) => (
               <li key={l.href}>
-                {/* Alto de 40 px: se tocan con el dedo. */}
-                <Link href={l.href} className="rd-link inline-flex min-h-10 items-center">
+                {/* Alto de 44 px: se tocan con el dedo. */}
+                <Link href={l.href} className="rd-link inline-flex min-h-11 items-center">
                   {l.label}
                 </Link>
               </li>
@@ -100,7 +100,7 @@ export function CsFooter() {
         <span className="rd-label text-[10px] text-(--paper)/45">
           © {year} {SITE.name}
         </span>
-        <a href="#top" className="rd-label rd-link text-[10px] text-(--paper)/60">
+        <a href="#top" className="rd-label rd-link inline-flex min-h-11 items-center text-[10px] text-(--paper)/60">
           Volver arriba ↑
         </a>
       </div>

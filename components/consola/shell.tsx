@@ -54,7 +54,7 @@ function Logo() {
       href="/"
       aria-label="Se7en Studio, inicio"
       data-small={small}
-      className="cs-logo rd-display flex items-baseline text-[1.65rem] leading-none tracking-[-0.04em]"
+      className="cs-logo rd-display flex items-baseline py-[9px] text-[1.65rem] leading-none tracking-[-0.04em]"
     >
       <span aria-hidden className="flex items-baseline">
         S<span className="cs-logo__fold">E</span>

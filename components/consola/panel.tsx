@@ -184,7 +184,7 @@ function InicioView() {
             <a
               key={p.slug}
               href={`#caso-${p.slug}`}
-              className="rd-body flex items-center gap-1.5 rounded-full border border-(--paper)/12 py-1 pr-3 pl-1 text-[12.5px] text-(--paper)/85 transition-colors hover:border-(--paper)/35 hover:text-(--paper)"
+              className="rd-body flex min-h-11 items-center gap-1.5 rounded-full border border-(--paper)/12 py-1 pr-3 pl-1 text-[12.5px] text-(--paper)/85 transition-colors hover:border-(--paper)/35 hover:text-(--paper) lg:min-h-0"
             >
               <Thumb slug={p.slug} size={20} />
               {p.name}
@@ -221,7 +221,7 @@ function TrabajosView() {
         <p className="rd-body text-[1.15rem] leading-tight tracking-[-0.02em]">
           {cases.length} casos, <span className="rd-serif text-[1.15em] text-(--signal)">todos online</span>
         </p>
-        <Link href="/work" className="rd-label shrink-0 text-[10px] text-(--paper)/55 hover:text-(--paper)">
+        <Link href="/work" className="rd-label inline-flex min-h-11 shrink-0 items-center text-[10px] text-(--paper)/55 hover:text-(--paper) lg:min-h-0">
           Ver todos ↗
         </Link>
       </div>
@@ -443,7 +443,7 @@ function ContactoView() {
             type="button"
             onClick={closeTalk}
             aria-label="Cerrar el formulario"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-(--paper)/20 text-(--paper)/70 hover:text-(--paper)"
+            className="grid h-11 w-11 shrink-0 lg:h-8 lg:w-8 place-items-center rounded-full border border-(--paper)/20 text-(--paper)/70 hover:text-(--paper)"
           >
             <X size={14} />
           </button>
